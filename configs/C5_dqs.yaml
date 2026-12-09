@@ -1,0 +1,4 @@
+# C5 (optional): C4 with dual quaternion skinning
+_base_: C4_full.yaml
+name: C5_dqs
+skinning: dqs

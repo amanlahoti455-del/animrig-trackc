@@ -1,0 +1,11 @@
+# Append to ~/.ssh/config on your laptop (Windows: C:\Users\<you>\.ssh\config), then `ssh gpu`.
+Host gpu
+    HostName <server-address>
+    User <your-username>
+    IdentityFile ~/.ssh/id_ed25519
+    ServerAliveInterval 60
+    ServerAliveCountMax 10
+    LocalForward 8888 localhost:8888   # Jupyter
+    LocalForward 6006 localhost:6006   # TensorBoard
+# If the GPU node sits behind a login node:
+#   ProxyJump <user>@<login-node>

@@ -1,0 +1,9 @@
+name: trackc
+channels: [conda-forge]
+dependencies:
+  - python=3.10
+  - pip
+  - git
+  - tmux
+# torch is installed by scripts/server/setup_env.sh with the CUDA build matching the driver,
+# then: pip install -r requirements.txt

@@ -1,0 +1,15 @@
+# C4: C3 + penetration resolution + joint-region smoothing (final method)
+_base_: C3_robust_transfer.yaml
+name: C4_full
+joint_smoothing:
+  enabled: true
+  radius: 0.08
+  iterations: 2
+  lam: 0.3
+penetration:
+  enabled: true
+  eps: 0.002
+  rounds: 3
+  smooth_iters: 2
+  mode: relative            # do not push skin deeper/shallower than it was in the source frame
+  max_push: 0.10

@@ -1,0 +1,5 @@
+# Extra ablation: robust transfer without fit refinement (isolates C3 from C2)
+_base_: C3_robust_transfer.yaml
+name: A_robust_no_refine
+refine:
+  enabled: false

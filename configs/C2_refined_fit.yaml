@@ -1,0 +1,16 @@
+# C2: C1 + SMPL-X fit refinement (keypoints, silhouette, body-inside-cloth, priors)
+_base_: default.yaml
+name: C2_refined_fit
+refine:
+  enabled: true
+  stage1_iters: 100
+  stage2_iters: 300
+  lr: 0.01
+  w_kp: 1.0
+  w_sil: 1.0
+  w_inside: 100.0
+  w_init: 5.0
+  w_angle: 1.0
+  w_beta: 0.01
+  sil_res: 96
+  optimise_betas: true

@@ -1,0 +1,43 @@
+# Shared settings. Every ablation config starts with `_base_: default.yaml`.
+# Paths use environment variables so the same configs work on the laptop, the
+# SSH GPU server and Colab (see scripts/server/env.sh).
+data_root: ${DATA_ROOT}/4D-DRESS           # 4D-Dress download
+smplx_dir: ${DATA_ROOT}/body_models         # folder containing smplx/SMPLX_NEUTRAL.npz etc.
+split: splits/4ddress_trackC.txt
+keypoints_dir: ${WORK}/keypoints            # from scripts/detect_keypoints.py
+output_root: ${WORK}/outputs
+vram_cap_gb: 16                             # rubric: free-hardware limit
+
+baseline:
+  type: econ                                # econ | generic
+  out_dir: ${WORK}/baselines/econ           # ECON -out_dir
+  # for type: generic (e.g. LHM)
+  mesh_pattern: ${WORK}/baselines/lhm/{id}/mesh.obj
+  params_pattern: ${WORK}/baselines/lhm/{id}/smplx_params.npz
+
+use_saved_body_frame: true                  # Procrustes baseline body <-> our SMPL-X
+camera: ortho_from_mask
+flip_y: true
+
+refine:
+  enabled: false
+
+transfer:
+  method: knn
+  k: 5
+
+skinning: lbs                               # lbs | dqs
+pose_correctives: true                      # carry SMPL-X pose blendshapes to the cloth
+
+joint_smoothing:
+  enabled: false
+penetration:
+  enabled: false
+
+eval:
+  n_samples: 20000
+  joint_radius: 0.10
+  icp: true
+
+save_meshes: true
+save_weights: false

@@ -1,0 +1,5 @@
+# Same pipeline on the LHM reconstruction (second baseline)
+_base_: C4_full.yaml
+name: A_lhm_full
+baseline:
+  type: generic

@@ -1,0 +1,13 @@
+# C3: C2 + robust skinning-weight transfer with inpainting (main improvement)
+_base_: C2_refined_fit.yaml
+name: C3_robust_transfer
+transfer:
+  method: robust
+  dist_thresh: 0.05          # fraction of the bounding-box diagonal
+  dist_relative: true
+  angle_thresh_deg: 30
+  allow_flipped_normals: false
+  laplacian: cotangent
+  smooth_iters: 10
+  smooth_alpha: 0.2
+  smooth_rings: 2

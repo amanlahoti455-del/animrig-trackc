@@ -1,0 +1,11 @@
+[project]
+name = "animrig"
+version = "0.1.0"
+description = "Track C: single-image clothed human -> animation-ready mesh (re-posing + evaluation on 4D-Dress)"
+requires-python = ">=3.9"
+
+[tool.setuptools]
+packages = ["animrig", "animrig.body", "animrig.data", "animrig.fit", "animrig.geometry", "animrig.skinning", "animrig.eval", "animrig.utils"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

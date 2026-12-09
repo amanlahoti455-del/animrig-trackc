@@ -1,0 +1,3 @@
+# C1: ECON avatarizer-style re-posing (5-NN weights + LBS). Also gives the Stage-1 numbers.
+_base_: default.yaml
+name: C1_knn_baseline

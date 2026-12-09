@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+outputs/
+outputs_light/
+logs/
+work/
+*.obj
+*.ply
+*.npz
+body_models/
+.ipynb_checkpoints/
