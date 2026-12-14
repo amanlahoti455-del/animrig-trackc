@@ -13,8 +13,9 @@ from collections import defaultdict
 
 import numpy as np
 
-COLS = ["chamfer_cm", "p2s_cm", "normal_err", "joint_chamfer_cm", "icp_chamfer_cm", "pen_rate",
-        "stretched_frac", "volume_change_rel", "bodyonly_chamfer_cm"]
+COLS = ["chamfer_cm", "p2s_cm", "normal_err", "joint_chamfer_cm", "icp_chamfer_cm",
+        "pen_rate", "pen_depth_max_cm", "stretched_frac", "edge_ratio_p99",
+        "volume_change_rel", "bodyonly_chamfer_cm", "bodyonly_p2s_cm"]
 SRC_COLS = ["chamfer_cm", "p2s_cm", "normal_err", "icp_chamfer_cm"]
 
 
@@ -34,7 +35,7 @@ def main():
         files = sorted(glob.glob(os.path.join(run, "*", "metrics.json")))
         if not files:
             continue
-        name = os.path.basename(run.rstrip("/"))
+        name = os.path.basename(os.path.normpath(run))
         per_bin = defaultdict(lambda: defaultdict(list))
         src = defaultdict(list)
         vram, wall = [], []

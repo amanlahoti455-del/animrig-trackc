@@ -125,13 +125,18 @@ def run_pipeline(cfg: dict, body_model, recon, targets: List[TargetSpec], camera
     skin = cfg.get("skinning", "lbs")
     Vt_src = torch.as_tensor(V, dtype=torch.float32)
 
+    A_src = bs.A[0].detach().cpu()
+    t_src = bs.transl[0].detach().cpu()
+    s_src = bs.scale[0].detach().cpu()
+
     for tgt in targets:
         tp = target_params_in_our_frame(params, gt_src_params, tgt.params) if gt_src_params is not None else tgt.params
         with torch.no_grad():
             bt = body_model(tp)
         po_tgt = torch.as_tensor(tr.interp @ _np(bt.pose_offsets[0]), dtype=torch.float32) if use_pc else None
-        Vp = repose(Vt_src, W, bs.A[0], bt.A[0], bs.transl[0], bs.scale[0], bt.transl[0], bt.scale[0],
-                    po_src, po_tgt, method=skin).numpy().astype(np.float64)
+        Vp = repose(Vt_src, W, A_src, bt.A[0].detach().cpu(), t_src, s_src,
+                    bt.transl[0].detach().cpu(), bt.scale[0].detach().cpu(),
+                    po_src, po_tgt, method=skin).detach().cpu().numpy().astype(np.float64)
         btV = _np(bt.vertices[0]).astype(np.float64)
         btJ = _np(bt.joints[0]).astype(np.float64)
         stats = {}

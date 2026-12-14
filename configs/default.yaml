@@ -1,9 +1,11 @@
 # Shared settings. Every ablation config starts with `_base_: default.yaml`.
 # Paths use environment variables so the same configs work on the laptop, the
 # SSH GPU server and Colab (see scripts/server/env.sh).
-data_root: ${DATA_ROOT}/4D-DRESS           # 4D-Dress download
+dataset: fourddress                         # fourddress | cape
+data_root: ${DATA_ROOT}/4D-DRESS           # 4D-Dress or CAPE release folder
 smplx_dir: ${DATA_ROOT}/body_models         # folder containing smplx/SMPLX_NEUTRAL.npz etc.
 split: splits/4ddress_trackC.txt
+inputs_dir: ${WORK}/inputs                  # rendered images & masks (from prepare_inputs*.py)
 keypoints_dir: ${WORK}/keypoints            # from scripts/detect_keypoints.py
 output_root: ${WORK}/outputs
 vram_cap_gb: 16                             # rubric: free-hardware limit

@@ -30,14 +30,14 @@ $$
 E(\theta,\beta,\mathbf{t}) ={}& \lambda_{kp}\sum_k w_k c_k\,\rho\big(\|\Pi(\mathbf{J}_k)-\hat{\mathbf{x}}_k\|^2\big)
 + \lambda_{sil}\big(1-\mathrm{softIoU}(S(\theta,\beta),M)\big) \\
 &+ \lambda_{in}\frac{1}{|\mathcal{O}|}\sum_{v\in\mathcal{O}}\|\mathbf{v}-\mathbf{y}_v\|^2
-+ \lambda_{0}\|\theta-\theta_0\|^2 + \lambda_{ang}\sum_{a}e^{2\sigma_a\theta_a} + \lambda_\beta\|\beta\|^2
++ \lambda_{0}\|\theta_{\text{body}}-\theta_{\text{body},0}\|^2 + \lambda_{ang}\sum_{a}e^{2\sigma_a\theta_a} + \lambda_\beta\|\beta\|^2
 \end{aligned}
 $$
 
 - $\hat{\mathbf{x}}_k, c_k$: COCO-17 keypoints and confidences from ViTPose. $w_k$: per-keypoint weights (hips down-weighted). $\Pi$: camera projection.
 - $\rho(r^2)=\frac{\sigma^2 r^2}{\sigma^2+r^2}$: the Geman–McClure robust function, so a few wrong keypoints cannot pull the fit away.
 - $S$: a differentiable soft silhouette (Gaussian splat of surface samples). $M$: the person mask.
-- $\mathcal{O}$: body vertices outside, or within 5 mm of, the clothed mesh. $\mathbf{y}_v$: the closest cloth point moved 5 mm inward (refreshed every 25 steps). This keeps the skeleton *inside the clothing*, which matters more for re-posing than matching the image.
+- $\mathcal{O}$: body vertices outside, or within $\delta$ of, the clothed mesh ($\delta=5$\,mm default; $12$\,mm in tuned configs). $\mathbf{y}_v$: the closest cloth point moved $\delta$ inward (refreshed every 25 steps). This keeps the skeleton *inside the clothing*, which matters more for re-posing than matching the image.
 - The last three terms are the SMPLify joint-limit prior on elbows and knees, staying near the initial fit, and the shape prior.
 - Stage 1 optimises root orientation and translation (100 Adam steps). Stage 2 optimises everything (300 steps).
 - The orthographic camera is calibrated by matching the mesh's projected bounding box to the mask, which works for any baseline normalisation.
@@ -75,9 +75,9 @@ Sanity checks in the tests: re-posing the SMPL-X body with its own weights repro
 
 ## 4. C4: post-processing
 
-- **Penetration:** let $\phi_b$ be the signed distance to the posed target body. Vertices with $\phi_b<\epsilon$ (2 mm) are projected out: $\mathbf{x}\leftarrow\mathbf{x}+(\epsilon-\phi_b)\,\mathbf{n}_{\text{out}}$. Three rounds alternate projection with masked Laplacian smoothing. In "relative" mode the target is $\min(\epsilon,\phi_b^{\text{src}})$, so skin that was already slightly inside the fitted body is not inflated. This guarantees a penetration rate below 1% by construction.
+- **Penetration:** let $\phi_b$ be the signed distance to the posed target body. Vertices with $\phi_b<\epsilon$ (2 mm) are projected out: $\mathbf{x}\leftarrow\mathbf{x}+(\epsilon-\phi_b)\,\mathbf{n}_{\text{out}}$. Three rounds alternate projection with masked Laplacian smoothing, followed by up to 5 pure-projection passes. In `"relative"` mode (`configs/C4_full.yaml`), the target is $\min(\epsilon,\phi_b^{\text{src}})$, so snug areas that already sit near or slightly inside the source body fit are not inflated outward — reducing penetration and maximum depth relative to `C2` without driving existing tight-fit penetration to zero (whereas `"absolute"` mode enforces $\phi_b \ge \epsilon$ everywhere).
 - **Joint smoothing:** 2 iterations of uniform Laplacian smoothing ($\lambda=0.3$) on vertices within 8 cm of the hips, knees, shoulders and elbows.
 
-## 5. Target poses for 4D-Dress
+## 5. Target poses (CAPE / 4D-Dress)
 
 The articulation (body, hands, jaw) comes from the GT SMPL-X fit of frame $t'$. The root rotation is the GT root motion applied to our source root: $R_t = R_{\text{ours},s}R_{\text{gt},s}^{\top}R_{\text{gt},t}$. Shape stays ours. Evaluation then removes the global similarity (Section 3 of EVALUATION.md).

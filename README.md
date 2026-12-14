@@ -1,81 +1,115 @@
-# animrig: one photo to an animation-ready 3D human (Problem Statement 1, Track C)
+# Animation-Ready 3D Clothed Humans from a Single Image (`animrig`)
 
-Given a single RGB image, `animrig` takes a clothed 3D reconstruction from an open-source baseline (ECON or LHM), binds it to a refined SMPL-X skeleton, and re-poses it to new poses without tearing, sticky limbs or cloth passing through the body. It evaluates the result against real 3D scans from **4D-Dress**: reconstruct from frame $t$, re-pose to frame $t'$, and compare with the scan of $t'$.
+**Problem Statement 1 — Track C (Animation-ready):** Given a single image of a clothed person and a Stage-1 reconstruction ([ECON](https://github.com/YuliangXiu/ECON) with PIXIE, or [SMPLest-X-H](https://github.com/waanqii/SMPLest-X) paired with ECON cloth), produce an animation-ready rigged mesh paired with SMPL-X that re-poses cleanly with low skinning tearing and minimal self-penetration.
 
-There is **no network training** in this project. Everything is pretrained inference plus per-image optimisation and geometry, so it fits the rubric's 16 GB limit.
+Everything in `animrig` runs end-to-end on a single 16 GB GPU (Kaggle T4) with no training required.
 
-```
-image ─► [Stage 1] ECON / LHM ─► clothed mesh + SMPL-X fit
-                                   │
-                         [C2] fit refinement  (2D keypoints, silhouette, body-inside-cloth, priors)
-                                   │
-                         [C1|C3] skinning-weight transfer  (k-NN baseline | robust inpainting)
-                                   │
-                         re-pose  (LBS | [C5] dual quaternion)  with transferred pose correctives
-                                   │
-                         [C4] penetration fix + joint-region smoothing
-                                   │
-                         evaluation vs 4D-Dress scan of the target frame
-```
+---
 
-The design and the maths are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). The metrics and protocol are in [docs/EVALUATION.md](docs/EVALUATION.md). Step-by-step server commands are in [docs/RUNBOOK.md](docs/RUNBOOK.md).
+## Method Overview
 
-## Ablations (one config each)
+1. **Frame Synchronisation (`animrig/fit/camera.py`, `animrig/body/model.py`):** Solves similarity Procrustes between native SMPL-X vertices and ECON's saved body so all downstream operations differentiate smoothly back into ECON's normalised camera frame.
+2. **Two-Stage Fit Refinement (`C2`, `animrig/fit/refine.py`):** Optimises global pose, body pose, translation, and (optionally) shape $\beta$ against 2D ViTPose keypoints, differentiable silhouette IoU, joint-limit hinges, and cloth-containment SDF loss. **Shape-locked tuning (`C2_tuned`, `C4_tuned`)** fixes $\beta$ with `inside_margin=0.012`, `w_inside=800.0`, `w_sil=0.3` to prevent body bloat inside garments.
+3. **Reliability-Filtered Bi-Laplacian Skinning Transfer (`C3`, `animrig/skinning/transfer.py`):** Retains weights from the $k=5$ nearest body vertices only when distance and normal alignment ($\ge \cos 30^\circ$) are reliable, then solves smooth bi-Laplacian inpainting $(Q_{UU} + 10^{-8} I) W_U = -Q_{UK} W_K$ over unreliable vertices (bridges limb gaps, coats, and sleeves).
+4. **Collision Control (`C4`, `animrig/geometry/penetration.py` & `mesh_ops.py`):** Joint-region Laplacian smoothing paired with outward body-normal SDF projection in two modes:
+   - **`relative` (`C4_full`, `C4_tuned`):** Preserves initial inside clearance ($\tau_i = \min(\epsilon, \phi^{\text{src}}_i)$).
+   - **`absolute` (`C4_absolute`):** Projects all cloth outward to $\tau_i = \epsilon = 2\text{ mm}$ to eliminate cloth–body intersection.
+5. **Dual-Quaternion Skinning (`C5`, `animrig/skinning/skinning.py`):** Hemisphere-aligned DQS option (`dqs: true`).
+6. **Second Stage-1 Body Predictor (`A_smplestx_full`):** Swaps PIXIE for `SMPLest-X-H` (~0.41 s/img, 2.92 GB VRAM), aligns joints into ECON's frame (`scripts/convert_lhm_params.py`), and runs the `C4_full` rigging pipeline.
 
-| Config | What changes | Isolates |
+---
+
+## Key Results
+
+### 1. CAPE Benchmark (`splits/cape_trackC.txt`, 27 sequences × 3 pose magnitudes = 81 targets/config)
+
+From [`results/trackC_targets.md`](results/trackC_targets.md):
+
+| Config | Chamfer (cm) ↓ | P2S (cm) ↓ | Normal err ↓ | Joint Ch. (cm) ↓ | ICP Ch. (cm) ↓ | Pen. (%) ↓ | Max Pen. (cm) ↓ | Stretch (%) ↓ | Edge p99 ↓ | Vol. Δ (%) ↓ | Body Ch. (cm) ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `C1_knn_baseline` | 4.474 | 4.764 | 0.286 | 3.800 | 1.870 | 4.74% | 2.203 | 0.55% | 1.623 | 1.73% | **4.396** |
+| `A_robust_no_refine` | 4.481 | 4.770 | **0.284** | 3.802 | **1.868** | 4.72% | 2.198 | **0.42%** | **1.562** | 1.74% | **4.396** |
+| `C2_refined_fit` | **4.467** | 4.681 | 0.291 | **3.758** | 1.928 | 8.24% | 2.512 | 0.64% | 1.677 | 1.74% | 4.574 |
+| `C3_robust_transfer` | 4.477 | 4.694 | 0.289 | 3.763 | 1.933 | 8.22% | 2.464 | 0.55% | 1.668 | 1.74% | 4.574 |
+| `C4_full` | 4.470 | **4.671** | 0.288 | 3.775 | 1.934 | 7.43% | 2.032 | 0.58% | 1.731 | 1.86% | 4.574 |
+| `C5_dqs` | 4.521 | 4.776 | 0.288 | 3.876 | 1.992 | 6.80% | 2.023 | 0.59% | 1.733 | 2.25% | 4.574 |
+| `C4_absolute` | 4.477 | 4.705 | 0.288 | 3.774 | 1.930 | **0.01%** | **0.065** | 0.65% | 1.796 | 1.87% | 4.574 |
+| `C2_tuned` ($\beta$ fixed) | 4.480 | 4.799 | 0.288 | 3.813 | 1.878 | 6.68% | 2.078 | 0.58% | 1.644 | **1.70%** | **4.396** |
+| `C4_tuned` ($\beta$ fixed) | 4.483 | 4.783 | **0.284** | 3.833 | 1.881 | 5.55% | 1.595 | 0.50% | 1.663 | 1.87% | **4.396** |
+| `A_smplestx_full` | 5.198 | 5.518 | 0.305 | 4.436 | 2.376 | 15.54% | 3.844 | 0.50% | 1.701 | 2.03% | 4.575 |
+
+**Main takeaways:**
+- **Robust transfer (`A_robust_no_refine`, `C3_robust_transfer`)** cuts stretched triangles by **25%** vs `C1` (0.55% → 0.42%, 78/81 wins, Wilcoxon $p=1.5\times10^{-8}$) and p99 edge distortion (1.623 → 1.562, 77/81 wins).
+- **Shape-locked tuning (`C2_tuned`, `C4_tuned`)** eliminates body-shape bloat present in unconstrained `C2` (`Body Ch.` 4.574 → 4.396 cm across 81/81 targets), restores ICP Chamfer (1.934 → 1.881 cm), and cuts `C4_full` penetration depth by **21%** (2.032 → 1.595 cm).
+- **Absolute penetration projection (`C4_absolute`)** meets the `<1%` target cleanly on CAPE (**0.01%** penetration rate, **0.065 cm** max depth across all 81 targets) with unchanged bidirectional Chamfer (4.477 vs 4.470 cm, $p=0.18$).
+- **`SMPLest-X-H` (`A_smplestx_full`)** runs Stage-1 body inference $359\times$ faster than ECON (0.41 s vs 145.7 s per sample, 2.92 GB vs 10.19 GB VRAM) and improves bare-body P2S (4.380 vs 4.404 cm, 22/27 sequences), showing why stronger Stage-1 bodies must also condition garment synthesis rather than swapping beneath PIXIE-sculpted ECON cloth post-hoc (where reliable surface matches drop 90.7% → 78.9%).
+
+### 2. In-the-Wild Loose Clothing (`scripts/eval_wild.py`, 4 Pexels photos × 3 relative poses = 12 targets/config)
+
+From [`results/wild_summary.md`](results/wild_summary.md):
+
+| Config (`n=12`) | Body Sil IoU ↑ | Kp Err (px) ↓ | Pen. (%) ↓ | Max Pen. (cm) ↓ | Stretch (%) ↓ | Edge p99 ↓ | Vol. Δ (%) ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `C1_knn_baseline` | **0.799** | 27.79 | 12.46% | 5.97 | 3.21% | 6.92 | 5.73% |
+| `A_robust_no_refine` | **0.799** | 27.79 | 12.15% | 4.73 | **2.36%** | 3.65 | **3.83%** |
+| `C2_refined_fit` | 0.757 | **16.60** | 19.85% | 6.29 | 3.56% | 7.54 | 7.21% |
+| `C3_robust_transfer` | 0.757 | **16.60** | 19.61% | 6.42 | 3.13% | 4.86 | 5.46% |
+| `C4_full` | 0.757 | **16.60** | 18.53% | 4.37 | 3.16% | 4.33 | 5.58% |
+| `C4_absolute` | 0.757 | **16.60** | **0.02%** | **0.14** | 3.64% | 4.48 | 10.57% |
+| `C5_dqs` | 0.757 | **16.60** | 18.14% | 4.38 | 2.43% | **2.99** | 6.07% |
+
+Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brief's `<1%` collision target on unseen loose-clothing photographs, while fit refinement reduces 2D keypoint error by **40.3%** and robust weight transfer halves tail edge tearing.
+
+---
+
+## Notebooks & Reproducing Runs (Kaggle 16 GB T4)
+
+All experiments are scripted via standalone notebooks in [`notebooks/`](notebooks/):
+
+| Notebook | Purpose | Outputs |
 |---|---|---|
-| `C1_knn_baseline` | ECON avatarizer-style 5-NN weights + LBS (also gives the Stage 1 numbers) | Baseline |
-| `C2_refined_fit` | + SMPL-X fit refinement | Fit quality |
-| `A_robust_no_refine` | Robust transfer without refinement | C3 alone |
-| `C3_robust_transfer` | + robust weight transfer with inpainting | **Main improvement** |
-| `C4_full` | + penetration fix + joint smoothing | Final method |
-| `C5_dqs` | C4 with dual quaternion skinning | Twist artefacts |
-| `A_lhm_full` | C4 on LHM reconstructions | Second baseline |
+| `01_prep_and_econ.ipynb` | CAPE split, renders, ViTPose keypoints, Stage-1 ECON (PIXIE) | `nb1-econ-outputs` |
+| `02_ablations_part1.ipynb` | Run `C1_knn_baseline`, `A_robust_no_refine`, `C2_refined_fit` | `outputs/` |
+| `03_ablations_part2.ipynb` | Run `C3_robust_transfer`, `C4_full`, `C5_dqs` | `outputs/` |
+| `04_aggregate_and_visuals.ipynb` | Aggregate CAPE metrics and render Procrustes+ICP comparison grids | `results/`, qualitative PNGs |
+| `05a_wild_and_c4abs.ipynb` | Stage-1 ECON on 4 wild photos + full 27-seq CAPE `C4_absolute` | `wild_outputs.zip`, `c4abs_outputs.zip` |
+| `05b_c2_tuning.ipynb` | 5-seq refinement sweep + full 27-seq `C2_tuned` & `C4_tuned` | `tune5_outputs.zip`, `c2tuned_outputs.zip` |
+| `05c_wild_reeval.ipynb` | 4-photo × 3 relative-pose wild benchmark across 7 configs | `wild_reeval_outputs.zip` |
+| `06_task3_smplestx.ipynb` | Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_lhm_full.yaml`) | `task3_A_smplestx_full_outputs.zip` |
 
-## Quick start
+*(Kaggle code dataset note: notebooks `01`–`04` expect Kaggle dataset slug `track-c-code`, while `05a`–`06` expect `track1-c-code`; both point to this `track_c/` tree.)*
+
+### Quick Local Verification & Commands
 
 ```bash
-# 1. environment (on the GPU server; see docs/RUNBOOK.md for SSH setup)
-bash scripts/server/setup_env.sh          # conda env "trackc"
-bash scripts/server/setup_env.sh econ     # ECON baseline (follow its install doc)
-source scripts/server/env.sh              # sets DATA_ROOT, WORK, HF_HOME
+pip install -r requirements.txt
+pytest tests/ -q
 
-# 2. tests (CPU, about 30 s, no SMPL-X licence needed)
-pytest -q tests
+# Run a single CAPE configuration locally
+python scripts/run_benchmark.py --config configs/C4_full.yaml \
+  dataset=cape data_root=/path/to/CAPE smplx_dir=/path/to/smplx \
+  split=splits/cape_trackC.txt inputs_dir=/path/to/inputs \
+  keypoints_dir=/path/to/keypoints baseline.out_dir=/path/to/econ \
+  output_root=outputs name=C4_tuned refine.inside_margin=0.012 \
+  refine.w_inside=800.0 refine.w_sil=0.3 refine.optimise_betas=false
 
-# 3. data -> split -> inputs -> baseline -> keypoints
-python scripts/make_split_4ddress.py --root $DATA_ROOT/4D-DRESS --n_takes 40
-python scripts/prepare_inputs.py --root $DATA_ROOT/4D-DRESS --split splits/4ddress_trackC.txt --out $WORK/inputs --white_bg
-bash scripts/run_baseline_econ.sh
-python scripts/detect_keypoints.py --inputs $WORK/inputs --out $WORK/keypoints
+# Aggregate multiple configs into CSV/Markdown tables
+python scripts/aggregate.py outputs/* --out results/
 
-# 4. all ablations in tmux (resumable), then tables
-bash scripts/server/run_in_tmux.sh all bash scripts/server/run_all_ablations.sh
-#   -> $WORK/results/trackC_targets.md, stage1_source.md
+# Run in-the-wild relative-pose evaluation
+python scripts/eval_wild.py --inputs wild/inputs --keypoints wild/keypoints \
+  --econ_out wild/econ --smplx_dir /path/to/smplx --out wild/results
 ```
 
-## Repository layout
+---
 
-```
-animrig/
-  body/       model.py (SMPL-X wrapper exposing LBS internals; ToyBody for tests), rotations.py
-  skinning/   skinning.py (LBS, DQS, unpose/repose), transfer.py (k-NN, robust inpainting)
-  fit/        refine.py (C2 optimiser), camera.py, keypoints.py (ViTPose, COCO<->SMPL-X), masks.py, silhouette.py
-  geometry/   mesh_ops.py (Laplacians, normals, volume), proximity.py (closest point, body SDF), penetration.py (C4)
-  eval/       align.py (Procrustes, ICP), metrics.py, evaluate.py (per-sample protocol)
-  data/       fourddress.py, baselines.py (ECON/LHM readers), split.py
-  utils/      config.py (YAML inheritance + overrides), compute.py (VRAM/time, 16 GB cap)
-  pipeline.py end-to-end for one image
-configs/      default.yaml + ablations
-scripts/      make_split, prepare_inputs, run_baseline_{econ,lhm}, detect_keypoints, run_benchmark,
-              aggregate, animate (AMASS motion), convert_lhm_params; server/ (env, setup, sync, tmux, SLURM)
-notebooks/    demo_colab.ipynb (one image end to end on a 16 GB T4)
-tests/        synthetic articulated tube + randomised SMPL-X-shaped model (CPU)
-```
+## Repository Layout
 
-## What still needs you
-
-- **Licences and downloads:** SMPL-X (smpl-x.is.tue.mpg.de), ICON/ECON data (`fetch_data.sh`), and 4D-Dress (4d-dress.ait.ethz.ch). These need registration in your name.
-- **Run `D.inspect_take()` once on a real 4D-Dress take:** the loader reads pickle keys defensively, but confirm the names match.
-- **LHM CLI:** check `inference_mesh.sh` arguments against the LHM README (marked lines in `scripts/run_baseline_lhm.sh`).
-- **Pick the loss weights in `configs/C2_refined_fit.yaml`:** tune on 3–5 samples first (`--limit 5`), then freeze them for the full run.
+- `animrig/` — core package (`body/`, `data/`, `fit/`, `skinning/`, `geometry/`, `eval/`, `utils/`, `pipeline.py`)
+- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_lhm_full.yaml`)
+- `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
+- `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
+- `results/` — aggregated final CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`)
+- `notebooks/` — reproducible Kaggle notebooks `01` through `06` + `demo_colab.ipynb`
+- `docs/` — [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`EVALUATION.md`](docs/EVALUATION.md), [`RUNBOOK.md`](docs/RUNBOOK.md)
+- `tests/` — unit tests (`test_core.py`, `test_io.py`, `test_pipeline.py`, `test_cape.py`, `test_smplx_wrapper.py`)

@@ -10,8 +10,8 @@ tqdm
 pytest
 # keypoints / masks (fit refinement C2)
 transformers>=4.48     # ViTPose (VitPoseForPoseEstimation)
-rembg[gpu]>=2.0.50
 # optional accelerators / extras
+# rembg>=2.0.50         # only needed for in-the-wild photos without masks (pulls numba)
 # pysdf                 # faster signed distance (BodySDF uses it if present)
 # sam2 @ git+https://github.com/facebookresearch/sam2.git
 # pytorch3d             # only needed for rendered-normal metrics (not required)

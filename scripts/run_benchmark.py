@@ -21,6 +21,7 @@ import traceback
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from animrig.data import cape as C  # noqa: E402
 from animrig.data import fourddress as D  # noqa: E402
 from animrig.data.baselines import load_econ, load_generic, save_mesh  # noqa: E402
 from animrig.data.split import read_split, shard, take_ref  # noqa: E402
@@ -95,8 +96,13 @@ def main():
     with open(os.path.join(out_root, "config_resolved.json"), "w") as f:
         json.dump(cfg, f, indent=2)
 
+    dataset = cfg.get("dataset", "fourddress")
+    cape_tris = C.load_smpl_tris(cfg["data_root"]) if dataset == "cape" else None
+    cape_genders = C.load_genders(cfg["data_root"]) if dataset == "cape" else None
+
     bodies = BodyBank(cfg["smplx_dir"], device)
     kp_dir = cfg.get("keypoints_dir")
+    inputs_dir = cfg.get("inputs_dir")
     n_done = n_fail = 0
     for s in samples:
         odir = os.path.join(out_root, s.id)
@@ -105,20 +111,38 @@ def main():
         os.makedirs(odir, exist_ok=True)
         t0 = time.time()
         try:
-            take = take_ref(cfg["data_root"], s)
+            take = take_ref(cfg["data_root"], s, dataset=dataset)
             recon = load_recon(cfg, s.id)
             mask = keypoints = camera = None
             refine_on = cfg.get("refine", {}).get("enabled", False)
             if refine_on:
                 from animrig.fit.masks import get_mask
 
-                mask = get_mask("dataset", path=D.mask_path(take, s.src_frame, s.camera))
+                if dataset == "cape":
+                    mpath = os.path.join(inputs_dir, "masks", s.id + ".png") if inputs_dir else None
+                else:
+                    mpath = D.mask_path(take, s.src_frame, s.camera)
+                if mpath and os.path.exists(mpath):
+                    mask = get_mask("dataset", path=mpath)
+                else:
+                    print(f"[warn] mask missing for {s.id}: {mpath}", flush=True)
                 if kp_dir and os.path.exists(os.path.join(kp_dir, s.id + ".npy")):
                     keypoints = np.load(os.path.join(kp_dir, s.id + ".npy"))
+                elif cfg.get("refine", {}).get("w_kp", 1.0) > 0:
+                    print(f"[warn] keypoints missing for {s.id} in {kp_dir}; refining without keypoints", flush=True)
                 camera = build_camera(cfg, recon, mask)
 
-            gt_src_params = D.load_smplx(take, s.src_frame)
-            targets = [TargetSpec(n, D.load_smplx(take, f)) for n, f in s.targets]
+            if dataset == "cape":
+                gt_src_params = C.load_smplx(take, s.src_frame)
+                targets = [TargetSpec(n, C.load_smplx(take, f)) for n, f in s.targets]
+                gender = C.subject_gender(cfg["data_root"], take.subject, cape_genders)
+                src_frame = C.load_frame(take, s.src_frame, tris=cape_tris)
+            else:
+                gt_src_params = D.load_smplx(take, s.src_frame)
+                targets = [TargetSpec(n, D.load_smplx(take, f)) for n, f in s.targets]
+                gender = gt_gender(take)
+                src_frame = D.load_frame(take, s.src_frame, with_labels=False)
+
             record = {"sample": s.id, "config": cfg["name"]}
             with measure(record):
                 res = run_pipeline(cfg, bodies("neutral"), recon, targets, camera=camera, mask=mask,
@@ -126,15 +150,14 @@ def main():
                                    log=lambda m: None)
 
             # ---- ground truth ------------------------------------------------------
-            gb = bodies(gt_gender(take))
+            gb = bodies(gender)
             import torch as _t
 
             with _t.no_grad():
                 gJ_src = gb(gt_src_params).joints[0].cpu().numpy()
-            src_frame = D.load_frame(take, s.src_frame, with_labels=False)
             gt_targets = {}
             for n, f in s.targets:
-                fr = D.load_frame(take, f, with_labels=False)
+                fr = C.load_frame(take, f, tris=cape_tris) if dataset == "cape" else D.load_frame(take, f, with_labels=False)
                 with _t.no_grad():
                     gJ = gb(fr.smplx).joints[0].cpu().numpy()
                 gt_targets[n] = (fr.vertices, fr.faces, gJ)

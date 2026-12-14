@@ -84,5 +84,7 @@ class BodySDF:
             sign[sign == 0] = 1.0
             sdf = sign * cp.distance
         # outward direction: from surface towards outside
-        d = np.where(cp.distance[:, None] > 1e-9, diff / (cp.distance[:, None] + 1e-12) * np.sign(sdf)[:, None], n)
+        sgn = np.sign(sdf)
+        sgn[sgn == 0] = 1.0
+        d = np.where(cp.distance[:, None] > 1e-9, diff / (cp.distance[:, None] + 1e-12) * sgn[:, None], n)
         return sdf, cp.points, d

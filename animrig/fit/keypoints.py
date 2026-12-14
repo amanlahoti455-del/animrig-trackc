@@ -45,9 +45,9 @@ def smplx_to_coco(joints: torch.Tensor, vertices: torch.Tensor) -> torch.Tensor:
 
 def bbox_from_mask(mask: np.ndarray, pad: float = 0.1):
     ys, xs = np.nonzero(mask > 0)
-    x0, x1, y0, y1 = xs.min(), xs.max(), ys.min(), ys.max()
+    x0, x1, y0, y1 = float(xs.min()), float(xs.max()), float(ys.min()), float(ys.max())
     w, h = x1 - x0, y1 - y0
-    return [max(0, x0 - pad * w), max(0, y0 - pad * h), w * (1 + 2 * pad), h * (1 + 2 * pad)]  # x,y,w,h
+    return [float(max(0.0, x0 - pad * w)), float(max(0.0, y0 - pad * h)), float(w * (1 + 2 * pad)), float(h * (1 + 2 * pad))]  # x,y,w,h
 
 
 class ViTPoseDetector:

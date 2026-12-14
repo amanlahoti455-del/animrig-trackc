@@ -67,7 +67,7 @@ def main():
         tg = D.select_target_frames(t, src, pose_distance)
         if len(tg) < 3:
             continue
-        rel = os.path.relpath(t.path, args.root)
+        rel = os.path.relpath(t.path, args.root).replace(os.sep, "/")
         lines.append(f"{rel} {src} {args.camera} " + " ".join(f"{n}:{f}" for n, f, _ in tg))
         print(lines[-1], "| pose dist:", [round(d, 1) for _, _, d in tg])
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)

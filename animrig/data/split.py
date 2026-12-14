@@ -32,10 +32,16 @@ def read_split(path: str) -> List[Sample]:
     return out
 
 
-def take_ref(root: str, s: Sample):
+def take_ref(root: str, s: Sample, dataset: str = "fourddress"):
+    parts = s.take_rel.replace("\\", "/").split("/")
+    if dataset == "cape":
+        from .cape import CapeTakeRef
+
+        subj, seq = parts[-2:]
+        return CapeTakeRef(root, subj, seq)
     from .fourddress import TakeRef
 
-    subj, outfit, take = s.take_rel.split("/")[-3:]
+    subj, outfit, take = parts[-3:]
     return TakeRef(root, subj, outfit, take)
 
 

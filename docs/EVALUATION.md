@@ -1,11 +1,11 @@
 # Evaluation protocol
 
 ## Split
-`scripts/make_split_4ddress.py` picks about 40 takes (one per subject × outfit, Inner and Outer balanced) from 4D-Dress.
+Our benchmark evaluates on **CAPE** via `scripts/make_split_cape.py` (`splits/cape_trackC.txt`: 27 sequences across 7 subjects, 4M/3F, all 4 outfit types; 4D-Dress support via `make_split_4ddress.py` is also implemented).
 
 - **Source frame:** the frame with the smallest body-pose norm (closest to standing).
 - **Target frames:** 3 frames with **small, medium and large** pose difference, measured as the mean geodesic angle over the 21 body joints, at the 15th, 55th and 95th percentiles.
-- **Camera:** 0004 (frontal).
+- **View:** frontal (`768x768` orthographic Z-buffer render on CAPE; camera `0004` on 4D-Dress).
 
 The split file is committed, so the numbers are reproducible.
 
@@ -30,7 +30,7 @@ For each target frame we report:
 1. **Similarity Procrustes** on the 22 SMPL-X body joints: predicted body joints are aligned to the GT SMPL-X joints of the *same* frame, and the transform is applied to the clothed mesh. This removes the scale and depth ambiguity of a single image without looking at the clothing being evaluated.
 2. **Optional rigid ICP** (20 iterations, 90% trimmed) to the scan, in the ICON/ECON style. Reported as `icp_*`.
 
-GT joints come from 4D-Dress's SMPL-X fits, run through the gendered SMPL-X model when `basic_info.pkl` gives a gender. Predictions use the neutral model, as ECON does.
+On CAPE, GT joints are lifted from the zero-beta SMPL fits to SMPL-X via `CapeDataset`; on 4D-Dress, GT joints come from 4D-Dress's SMPL-X fits, run through the gendered SMPL-X model when `basic_info.pkl` gives a gender. Predictions use the neutral model, as ECON does.
 
 ## Without ground truth (in-the-wild photos)
 `animrig.eval.metrics` also provides `silhouette_iou` and `keypoint_reprojection_error` for videos with held-out frames, and `scripts/animate.py` drives a reconstruction with AMASS motions for qualitative figures.
