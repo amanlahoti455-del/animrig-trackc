@@ -4,6 +4,8 @@
 
 Everything in `animrig` runs end-to-end on a single 16 GB GPU (Kaggle T4) with no training required.
 
+![End-to-end Track C pipeline](results/figures/fig_pipeline.png)
+
 ---
 
 ## Method Overview
@@ -40,9 +42,11 @@ From [`results/trackC_targets.md`](results/trackC_targets.md):
 
 **Main takeaways:**
 - **Robust transfer (`A_robust_no_refine`, `C3_robust_transfer`)** cuts stretched triangles by **25%** vs `C1` (0.55% → 0.42%, 78/81 wins, Wilcoxon $p=1.5\times10^{-8}$) and p99 edge distortion (1.623 → 1.562, 77/81 wins).
-- **Shape-locked tuning (`C2_tuned`, `C4_tuned`)** eliminates body-shape bloat present in unconstrained `C2` (`Body Ch.` 4.574 → 4.396 cm across 81/81 targets), restores ICP Chamfer (1.934 → 1.881 cm), and cuts `C4_full` penetration depth by **21%** (2.032 → 1.595 cm).
+- **Shape-locked tuning (`C2_tuned`, `C4_tuned`)** eliminates body-shape bloat present in unconstrained `C2` (`Body Ch.` 4.574 → 4.396 cm across 81/81 targets), restores ICP Chamfer (1.934 → 1.881 cm), and cuts `C4_full` penetration depth by **21.5%** (2.032 → 1.595 cm).
 - **Absolute penetration projection (`C4_absolute`)** meets the `<1%` target cleanly on CAPE (**0.01%** penetration rate, **0.065 cm** max depth across all 81 targets) with unchanged bidirectional Chamfer (4.477 vs 4.470 cm, $p=0.18$).
 - **`SMPLest-X-H` (`A_smplestx_full`)** runs Stage-1 body inference $359\times$ faster than ECON (0.41 s vs 145.7 s per sample, 2.92 GB vs 10.19 GB VRAM) and improves bare-body P2S (4.380 vs 4.404 cm, 22/27 sequences), showing why stronger Stage-1 bodies must also condition garment synthesis rather than swapping beneath PIXIE-sculpted ECON cloth post-hoc (where reliable surface matches drop 90.7% → 78.9%).
+
+![CAPE quantitative ablations](results/figures/fig_ablations.png)
 
 ### 2. In-the-Wild Loose Clothing (`scripts/eval_wild.py`, 4 Pexels photos × 3 relative poses = 12 targets/config)
 
@@ -59,6 +63,8 @@ From [`results/wild_summary.md`](results/wild_summary.md):
 | `C5_dqs` | 0.757 | **16.60** | 18.14% | 4.38 | 2.43% | **2.99** | 6.07% |
 
 Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brief's `<1%` collision target on unseen loose-clothing photographs, while fit refinement reduces 2D keypoint error by **40.3%** and robust weight transfer halves tail edge tearing.
+
+![In-the-wild loose-garment evaluation](results/figures/fig_wild.png)
 
 ---
 
@@ -109,7 +115,7 @@ python scripts/eval_wild.py --inputs wild/inputs --keypoints wild/keypoints \
 - `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_lhm_full.yaml`)
 - `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
 - `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
-- `results/` — aggregated final CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`)
+- `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), and wild garment grids (`results/wild_renders/`)
 - `notebooks/` — reproducible Kaggle notebooks `01` through `06` + `demo_colab.ipynb`
 - `docs/` — [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`EVALUATION.md`](docs/EVALUATION.md), [`RUNBOOK.md`](docs/RUNBOOK.md)
 - `tests/` — unit tests (`test_core.py`, `test_io.py`, `test_pipeline.py`, `test_cape.py`, `test_smplx_wrapper.py`)
