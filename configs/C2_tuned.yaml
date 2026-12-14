@@ -1,0 +1,8 @@
+# C2_tuned: C2_refined_fit with shape-locked deeper cloth containment (selected via 5-seq sweep)
+_base_: C2_refined_fit.yaml
+name: C2_tuned
+refine:
+  inside_margin: 0.012
+  w_inside: 800.0
+  w_sil: 0.3
+  optimise_betas: false

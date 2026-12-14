@@ -1,0 +1,8 @@
+# C4_tuned: C4_full with shape-locked deeper cloth containment (C2_tuned + C3 + relative C4)
+_base_: C4_full.yaml
+name: C4_tuned
+refine:
+  inside_margin: 0.012
+  w_inside: 800.0
+  w_sil: 0.3
+  optimise_betas: false

@@ -43,12 +43,16 @@ def test_split_and_config(tmp_path):
     sp.write_text("00122/Outer/Take2 11 0004 small:21 large:31\n")
     s = read_split(str(sp))[0]
     assert s.id == "00122_Outer_Take2_f00011_c0004" and s.targets == [("small", 21), ("large", 31)]
-    assert take_ref("/r", s).path == "/r/00122/Outer/Take2"
+    assert os.path.normpath(take_ref("/r", s).path) == os.path.normpath("/r/00122/Outer/Take2")
     os.environ["DATA_ROOT"] = "/data"
     cfg = load_config(os.path.join(ROOT, "configs", "C4_full.yaml"), ["transfer.dist_thresh=0.07"])
     assert cfg["name"] == "C4_full" and cfg["transfer"]["method"] == "robust"
     assert cfg["refine"]["enabled"] and cfg["penetration"]["enabled"]
     assert cfg["transfer"]["dist_thresh"] == 0.07 and cfg["data_root"] == "/data/4D-DRESS"
+    c4t = load_config(os.path.join(ROOT, "configs", "C4_tuned.yaml"))
+    assert c4t["name"] == "C4_tuned" and c4t["refine"]["optimise_betas"] is False and c4t["refine"]["w_inside"] == 800.0
+    asx = load_config(os.path.join(ROOT, "configs", "A_smplestx_full.yaml"))
+    assert asx["name"] == "A_smplestx_full" and asx["baseline"]["type"] == "generic"
 
 
 def test_aggregate(tmp_path):

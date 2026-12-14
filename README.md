@@ -66,6 +66,19 @@ Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brie
 
 ![In-the-wild loose-garment evaluation](results/figures/fig_wild.png)
 
+### 3. Continuous Motion Demos & Portable Rigged `.glb` Assets
+
+Continuous motion renders (`scripts/render_motion_gif.py`) and standard glTF 2.0 rigged exports (`scripts/export_glb.py`, packing the 55-joint SMPL-X hierarchy, inverse bind matrices, top-4 normalised LBS skinning weights, and embedded keyframe animations — noting standard glTF LBS drops SMPL-X pose correctives):
+
+| Continuous Motion Demo | Rigged `.glb` Asset | Highlights |
+|---|---|---|
+| `wild_04_beige_hoodie` cyclic walk/squat/reach (`20` frames) | [`wild_04_C4_absolute_rigged.glb`](results/rigged_assets/wild_04_C4_absolute_rigged.glb) (`99.56%` top-4 weights) | Eliminates `C1` fused-pocket skinning spikes across every pose while holding `0.00%` cloth–body penetration |
+| `03383_shortlong_ATUsquat` real CAPE mocap (`12` frames) | [`cape_03383_squat_C4_absolute_rigged.glb`](results/rigged_assets/cape_03383_squat_C4_absolute_rigged.glb) (`99.77%` top-4 weights) | Tracks the ground-truth deep squat motion with `0.00%–0.01%` penetration vs `4.04%–4.28%` on `C1` |
+
+![Wild hoodie continuous motion C1 vs C4_absolute](results/demos/wild_04_C1_vs_C4abs.gif)
+
+![CAPE squat continuous mocap C1 vs C4_absolute](results/demos/cape_03383_squat_C1_vs_C4abs.gif)
+
 ---
 
 ## Notebooks & Reproducing Runs (Kaggle 16 GB T4)
@@ -81,7 +94,7 @@ All experiments are scripted via standalone notebooks in [`notebooks/`](notebook
 | `05a_wild_and_c4abs.ipynb` | Stage-1 ECON on 4 wild photos + full 27-seq CAPE `C4_absolute` | `wild_outputs.zip`, `c4abs_outputs.zip` |
 | `05b_c2_tuning.ipynb` | 5-seq refinement sweep + full 27-seq `C2_tuned` & `C4_tuned` | `tune5_outputs.zip`, `c2tuned_outputs.zip` |
 | `05c_wild_reeval.ipynb` | 4-photo × 3 relative-pose wild benchmark across 7 configs | `wild_reeval_outputs.zip` |
-| `06_task3_smplestx.ipynb` | Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_lhm_full.yaml`) | `task3_A_smplestx_full_outputs.zip` |
+| `06_task3_smplestx.ipynb` | Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_smplestx_full.yaml`) | `task3_A_smplestx_full_outputs.zip` |
 
 *(Kaggle code dataset note: notebooks `01`–`04` expect Kaggle dataset slug `track-c-code`, while `05a`–`06` expect `track1-c-code`; both point to this `track_c/` tree.)*
 
@@ -92,12 +105,11 @@ pip install -r requirements.txt
 pytest tests/ -q
 
 # Run a single CAPE configuration locally
-python scripts/run_benchmark.py --config configs/C4_full.yaml \
+python scripts/run_benchmark.py --config configs/C4_tuned.yaml \
   dataset=cape data_root=/path/to/CAPE smplx_dir=/path/to/smplx \
   split=splits/cape_trackC.txt inputs_dir=/path/to/inputs \
   keypoints_dir=/path/to/keypoints baseline.out_dir=/path/to/econ \
-  output_root=outputs name=C4_tuned refine.inside_margin=0.012 \
-  refine.w_inside=800.0 refine.w_sil=0.3 refine.optimise_betas=false
+  output_root=outputs name=C4_tuned
 
 # Aggregate multiple configs into CSV/Markdown tables
 python scripts/aggregate.py outputs/* --out results/
@@ -105,18 +117,23 @@ python scripts/aggregate.py outputs/* --out results/
 # Run in-the-wild relative-pose evaluation
 python scripts/eval_wild.py --inputs wild/inputs --keypoints wild/keypoints \
   --econ_out wild/econ --smplx_dir /path/to/smplx --out wild/results
+
+# Export a Blender/Unity-ready glTF 2.0 rigged mesh (.glb)
+python scripts/export_glb.py --config configs/C4_absolute.yaml \
+  --econ_out wild/econ --name wild_04_beige_hoodie \
+  --smplx_dir /path/to/smplx --out results/rigged_assets/wild_04_rigged.glb
 ```
 
 ---
 
 ## Repository Layout
 
-- `animrig/` — core package (`body/`, `data/`, `fit/`, `skinning/`, `geometry/`, `eval/`, `utils/`, `pipeline.py`)
-- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_lhm_full.yaml`)
-- `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
+- `animrig/` — core package (`body/`, `data/`, `fit/`, `skinning/`, `geometry/`, `eval/`, `utils/` incl. `glb.py`, `pipeline.py`)
+- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C2_tuned.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_tuned.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_smplestx_full.yaml`, `A_lhm_full.yaml`)
+- `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `export_glb.py`, `render_motion_gif.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
 - `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
-- `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), and wild garment grids (`results/wild_renders/`)
+- `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), wild garment grids (`results/wild_renders/`), continuous motion GIFs (`results/demos/`), and animated rigged `.glb` exports (`results/rigged_assets/`)
 - `notebooks/` — reproducible Kaggle notebooks `01` through `06` + `demo_colab.ipynb`
 - `report/` — 5-page final report ([`3dcv_report.pdf`](report/3dcv_report.pdf)), LaTeX source ([`main.tex`](report/main.tex)), and vector figures (`report/figures/`)
 - `docs/` — [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`EVALUATION.md`](docs/EVALUATION.md), [`RUNBOOK.md`](docs/RUNBOOK.md)
-- `tests/` — unit tests (`test_core.py`, `test_io.py`, `test_pipeline.py`, `test_cape.py`, `test_smplx_wrapper.py`)
+- `tests/` — unit tests (`test_core.py`, `test_io.py`, `test_pipeline.py`, `test_cape.py`, `test_smplx_wrapper.py`, `test_glb.py`)

@@ -1,0 +1,5 @@
+# A_smplestx_full: Stage-1 SMPLest-X-H body predictor + ECON cloth via the generic baseline interface
+_base_: C4_full.yaml
+name: A_smplestx_full
+baseline:
+  type: generic

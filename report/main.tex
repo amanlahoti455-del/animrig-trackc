@@ -56,7 +56,7 @@
 \title{Animation-Ready Clothed Humans from a Single Image:\\
 {\fontsize{11.5}{14}\selectfont\mdseries Fit Refinement, Robust Skin-Weight Inpainting and Collision Control}\\[2pt]
 {\normalsize\mdseries\color{black!75} Problem Statement 1, Track C (Animation-ready)}\vspace{-5pt}}
-\author{\small Team members: Aman (BT2024123) and Swayam (BT2024225)\\[3pt]
+\author{\small Aman (BT2024123) \& Swayam (BT2024225) \;\textbar\; Code: \url{https://github.com/amanlahoti455-del/animrig-trackc}\\[3pt]
 {\color{rulecol}\rule{\textwidth}{0.5pt}}\vspace{-2.0em}}
 \date{}
 
@@ -394,7 +394,7 @@ Tables~\ref{tab:wild}--\ref{tab:wild_garments} and Fig.~\ref{fig:wild} evaluate 
 %=====================================================================
 (i)~CAPE inputs are untextured orthographic renders rather than real photography (partially mitigated via our 4-photo wild study covering loose outerwear), and 4D-Dress could not be included within institutional licence timelines. (ii)~Collision metrics evaluate against our own posed SMPL-X body rather than a ground-truth internal body surface. (iii)~Stage-1 cloth reconstruction and alignment account for over half of global Chamfer error (4.47 vs.\ 1.87\,cm after rigid ICP), establishing a physical error floor for pure skinning methods on sliding hems and loose garments. (iv)~As shown by our diagnostic \cfg{SMPLest-X} post-hoc swap, unlocking further upstream accuracy gains requires conditioning explicit or multi-layer garment generation directly on stronger Stage-1 predictors (Track~B) plus depth-regularised refinement rather than adjusting skinning weights post-hoc under frozen cloth.
 
-\textbf{Reproducibility \& hardware compliance.} The released codebase (\cfg{animrig}) includes exact YAML configs for all baselines and ablations, \cfg{splits/cape\_trackC.txt}, eight reproducible Kaggle notebooks (\cfg{01}--\cfg{06}), 17 passing unit tests, and deterministic CSV/JSON aggregation scripts (\cfg{trackC\_targets.csv}, \cfg{wild\_summary.csv}) verifying all 810 CAPE targets and 84 wild evaluations with zero NaNs or sample failures under the 16\,GB T4 memory budget.
+\textbf{Reproducibility \& hardware compliance.} The released codebase (\href{https://github.com/amanlahoti455-del/animrig-trackc}{\texttt{\small animrig}}) includes exact YAML configs for all baselines and ablations, \cfg{splits/cape\_trackC.txt}, eight reproducible Kaggle notebooks (\cfg{01}--\cfg{06}), 18 passing unit tests, and deterministic CSV/JSON aggregation scripts (\cfg{trackC\_targets.csv}, \cfg{wild\_summary.csv}) verifying all 810 CAPE targets and 84 wild evaluations with zero NaNs or sample failures under the 16\,GB T4 memory budget.
 
 {\small
 \begin{thebibliography}{9}\setlength{\itemsep}{0.5pt}

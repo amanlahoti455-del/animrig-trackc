@@ -1,68 +1,80 @@
-# Runbook: from zero to tables on the SSH GPU server
+# Runbook: reproducing Track C (Kaggle notebooks or SSH GPU server)
 
-Run these commands in order. Everything after step 3 is resumable: if a job dies, run the same command again.
+All benchmarks fit within a **16 GB GPU** (`Kaggle T4` or single server card). Everything after data prep is resumable by sample (`metrics.json` is written atomically last).
 
-## 0. Laptop: SSH
+---
+
+## Option A: Reproducing our reported CAPE & Wild runs (Kaggle T4, `notebooks/01`–`06`)
+
+Use the modular Kaggle notebooks under [`notebooks/`](../notebooks/):
+1. `01_prep_and_econ.ipynb` — builds `splits/cape_trackC.txt`, renders frontal `768x768` inputs + masks, extracts ViTPose keypoints, and runs Stage-1 ECON (`PIXIE`).
+2. `02_ablations_part1.ipynb` & `03_ablations_part2.ipynb` — run `C1_knn_baseline`, `A_robust_no_refine`, `C2_refined_fit`, `C3_robust_transfer`, `C4_full`, and `C5_dqs` over CAPE.
+3. `04_aggregate_and_visuals.ipynb` — aggregates tables and renders aligned qualitative comparisons.
+4. `05a_wild_and_c4abs.ipynb` — Stage-1 ECON on the 4 Pexels wild photos + full 27-seq CAPE `C4_absolute`.
+5. `05b_c2_tuning.ipynb` — 5-sequence refinement sweep + full 27-seq `C2_tuned` and `C4_tuned` (`configs/C2_tuned.yaml`, `configs/C4_tuned.yaml`).
+6. `05c_wild_reeval.ipynb` — 4-photo × 3-pose wild benchmark across 7 configs (`scripts/eval_wild.py`).
+7. `06_task3_smplestx.ipynb` — Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_smplestx_full.yaml`).
+
+---
+
+## Option B: CLI / SSH GPU Server Workflow (CAPE or 4D-Dress)
+
+### 0. Laptop SSH setup (optional for cluster use)
 ```bash
-ssh-keygen -t ed25519            # once
-ssh-copy-id <user>@<server>      # or paste ~/.ssh/id_ed25519.pub into the server's ~/.ssh/authorized_keys
-cat scripts/server/ssh_config.example >> ~/.ssh/config   # then edit HostName / User
+ssh-keygen -t ed25519
+ssh-copy-id <user>@<server>
+cat scripts/server/ssh_config.example >> ~/.ssh/config   # edit HostName / User
 ssh gpu
 ```
-On Windows, use PowerShell's OpenSSH, or VS Code with the Remote-SSH extension, host `gpu`.
 
-## 1. Server: code and environments
+### 1. Code, environment, and CPU unit tests
 ```bash
-git clone <your-github-repo> ~/track_c && cd ~/track_c
-nano scripts/server/env.sh          # set DATA_ROOT / WORK to a big disk (df -h)
-bash scripts/server/setup_env.sh    # Miniforge + env "trackc" (set CUDA_TAG=cu118 for old drivers)
-bash scripts/server/setup_env.sh econ   # then follow ECON's docs/installation-ubuntu.md
-bash scripts/server/setup_env.sh lhm    # optional second baseline
+git clone https://github.com/amanlahoti455-del/animrig-trackc.git ~/track_c && cd ~/track_c
+nano scripts/server/env.sh          # set DATA_ROOT / WORK paths
+bash scripts/server/setup_env.sh    # Miniforge + env "trackc"
+bash scripts/server/setup_env.sh econ   # ECON baseline
 source scripts/server/env.sh && conda activate trackc && pytest -q tests
 ```
 
-## 2. Data (needs your registrations)
-- **SMPL-X:** download `models_smplx_v1_1.zip` and unzip it so that `$DATA_ROOT/body_models/smplx/SMPLX_NEUTRAL.npz` exists.
-- **4D-Dress:** download straight on the server if the links allow it (`wget`). Otherwise use `bash scripts/server/sync_data.sh push-data /local/4D-DRESS`.
-- **Check the format once:**
+### 2. Data (requires MPI / dataset registration)
+- **SMPL-X:** download `models_smplx_v1_1.zip` so `$DATA_ROOT/body_models/smplx/SMPLX_NEUTRAL.npz` exists.
+- **CAPE** (`splits/cape_trackC.txt`) or **4D-Dress** (if institutional licence is available). For 4D-Dress, inspect key names once:
   ```bash
   python -c "from animrig.data import fourddress as D; t=D.list_takes('$DATA_ROOT/4D-DRESS')[0]; D.inspect_take(t)"
   ```
-  If the key names differ, add them to the alias tables at the top of `animrig/data/fourddress.py`.
 
-## 3. Split, inputs, baselines, keypoints
+### 3. Split, inputs, baselines, keypoints
 ```bash
-python scripts/make_split_4ddress.py --root $DATA_ROOT/4D-DRESS --n_takes 40
-python scripts/prepare_inputs.py --root $DATA_ROOT/4D-DRESS --split splits/4ddress_trackC.txt --out $WORK/inputs --white_bg
-bash scripts/server/run_in_tmux.sh econ bash scripts/run_baseline_econ.sh     # env 'econ' inside
+# CAPE (matches our benchmark split):
+python scripts/make_split_cape.py --root $DATA_ROOT/cape_release --n_takes 27 --out splits/cape_trackC.txt
+python scripts/prepare_inputs_cape.py --root $DATA_ROOT/cape_release --split splits/cape_trackC.txt --out $WORK/inputs
+
+# Or 4D-Dress:
+# python scripts/make_split_4ddress.py --root $DATA_ROOT/4D-DRESS --n_takes 40
+# python scripts/prepare_inputs.py --root $DATA_ROOT/4D-DRESS --split splits/4ddress_trackC.txt --out $WORK/inputs --white_bg
+
+bash scripts/server/run_in_tmux.sh econ bash scripts/run_baseline_econ.sh
 python scripts/detect_keypoints.py --inputs $WORK/inputs --out $WORK/keypoints
 ```
 
-## 4. Tune on 5 samples, then run everything
+### 4. Run configs & aggregate
 ```bash
-python scripts/run_benchmark.py --config configs/C2_refined_fit.yaml --limit 5 refine.w_inside=50
-python scripts/aggregate.py $WORK/outputs/C2_refined_fit --out /tmp/t && cat /tmp/t/trackC_targets.md
-# once the weights are frozen:
-bash scripts/server/run_in_tmux.sh all bash scripts/server/run_all_ablations.sh
-tail -f logs/all_*.log          # Ctrl-c stops watching, not the job
-tmux attach -t all              # Ctrl-b d to detach again
-```
-- **Two GPUs:** run `--shard 0/2` and `--shard 1/2` in two tmux sessions with `CUDA_VISIBLE_DEVICES=0` and `=1`.
-- **SLURM:** `sbatch --array=0-3 --export=ALL,CONFIG=C4_full,NSHARD=4 scripts/server/benchmark.sbatch`
+python scripts/run_benchmark.py --config configs/C4_tuned.yaml --limit 5
+python scripts/aggregate.py $WORK/outputs/* --out results/
 
-## 5. Results back to the laptop
+# In-the-wild evaluation (4 photos x 3 relative poses):
+python scripts/eval_wild.py --inputs wild/inputs --keypoints wild/keypoints \
+  --econ_out wild/econ --smplx_dir $DATA_ROOT/body_models --out wild/results
+```
+- **Multi-GPU / SLURM sharding:** run `--shard 0/2` and `--shard 1/2` with `CUDA_VISIBLE_DEVICES=0,1`, or submit `scripts/server/benchmark.sbatch`.
+
+### 5. Rigged GLB export & motion rendering
 ```bash
-bash scripts/server/sync_data.sh pull-results      # tables + every metrics.json
-bash scripts/server/sync_data.sh pull-meshes C4_full   # meshes for figures
-```
+# Export a portable glTF 2.0 rigged mesh (SMPL-X skeleton + top-4 LBS weights):
+python scripts/export_glb.py --config configs/C4_absolute.yaml --econ_out wild/econ \
+  --name wild_04_beige_hoodie --smplx_dir $DATA_ROOT/body_models --out results/rigged_assets/wild_04_rigged.glb
 
-## 6. Qualitative animation
-```bash
-python scripts/animate.py --config configs/C4_full.yaml --econ_out $WORK/baselines/econ --name <id> \
-   --motion <AMASS SMPL-X .npz> --every 4 --out $WORK/anim/<id>
+# Export OBJ sequence (AMASS motion) or side-by-side comparison GIFs (CAPE motion):
+python scripts/animate.py --config configs/C4_full.yaml --econ_out $WORK/baselines/econ \
+  --name <id> --motion <AMASS_SMPLX.npz> --every 4 --out $WORK/anim/<id>
 ```
-
-## Checkpointing and crash behaviour
-- **Per sample:** `metrics.json` is written atomically and last, and finished samples are skipped. A crash loses at most one sample (about a minute).
-- **Failures:** a failed sample writes `error.txt` with the traceback and the run continues. Re-running retries it.
-- **No long trainings:** the only optimisation (fit refinement) takes seconds per image, so no mid-run checkpoint is needed.
