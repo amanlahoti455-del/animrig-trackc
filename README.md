@@ -117,5 +117,6 @@ python scripts/eval_wild.py --inputs wild/inputs --keypoints wild/keypoints \
 - `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
 - `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), and wild garment grids (`results/wild_renders/`)
 - `notebooks/` — reproducible Kaggle notebooks `01` through `06` + `demo_colab.ipynb`
+- `report/` — 5-page final report ([`3dcv_report.pdf`](report/3dcv_report.pdf)), LaTeX source ([`main.tex`](report/main.tex)), and vector figures (`report/figures/`)
 - `docs/` — [`ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`EVALUATION.md`](docs/EVALUATION.md), [`RUNBOOK.md`](docs/RUNBOOK.md)
 - `tests/` — unit tests (`test_core.py`, `test_io.py`, `test_pipeline.py`, `test_cape.py`, `test_smplx_wrapper.py`)

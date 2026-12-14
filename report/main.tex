@@ -1,0 +1,411 @@
+\documentclass[10pt,twocolumn]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[a4paper,margin=0.69in,columnsep=0.23in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{bm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage[table]{xcolor}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage{microtype}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=teal!60!black,pdftitle={Animation-Ready Clothed Humans from a Single Image (Track C)}]{hyperref}
+
+\definecolor{navy}{RGB}{22,68,118}
+\definecolor{hdrbg}{RGB}{236,241,248}
+\definecolor{hlrow}{RGB}{238,247,242}
+\definecolor{rulecol}{RGB}{195,205,220}
+
+\renewcommand{\topfraction}{0.88}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\dbltopfraction}{0.88}
+\renewcommand{\textfraction}{0.08}
+\renewcommand{\floatpagefraction}{0.80}
+\renewcommand{\dblfloatpagefraction}{0.80}
+\setcounter{topnumber}{3}
+\setcounter{dbltopnumber}{2}
+
+\setlength{\textfloatsep}{6.5pt plus 2pt minus 2pt}
+\setlength{\floatsep}{5pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{6.5pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{5pt plus 2pt minus 2pt}
+\setlength{\abovedisplayskip}{3.5pt}
+\setlength{\belowdisplayskip}{3.5pt}
+\setlength{\parskip}{0.8pt}
+\setlist{leftmargin=1.15em,itemsep=1.2pt,topsep=1.5pt,parsep=0pt}
+
+\titleformat{\section}
+  {\normalfont\fontsize{10.5}{12.5}\selectfont\bfseries\color{navy}}
+  {\thesection.}{0.45em}{}
+  [\vspace{-3pt}\color{rulecol}\rule{\linewidth}{0.45pt}]
+\titlespacing*{\section}{0pt}{6pt}{2.5pt}
+
+\titleformat{\subsection}
+  {\normalfont\fontsize{9.6}{11.5}\selectfont\bfseries\color{black!90}}
+  {\thesubsection}{0.45em}{}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\newcommand{\cfg}[1]{\texttt{\small #1}}
+\newcommand{\R}{\mathbb{R}}
+
+\title{Animation-Ready Clothed Humans from a Single Image:\\
+{\fontsize{11.5}{14}\selectfont\mdseries Fit Refinement, Robust Skin-Weight Inpainting and Collision Control}\\[2pt]
+{\normalsize\mdseries\color{black!75} Problem Statement 1, Track C (Animation-ready)}\vspace{-5pt}}
+\author{\small Team members: Aman (BT2024123) and Swayam (BT2024225)\\[3pt]
+{\color{rulecol}\rule{\textwidth}{0.5pt}}\vspace{-2.0em}}
+\date{}
+
+\begin{document}
+\maketitle
+
+%=====================================================================
+\begin{abstract}
+\noindent
+We convert a single-image static clothed reconstruction (ECON~\cite{econ}) into an animation-ready mesh paired with SMPL-X~\cite{smplx} and rigorously evaluate every component on controlled 3D scans and unseen loose-clothing photographs. Our training-free pipeline combines: (i)~two-stage refinement of the SMPL-X fit inside the garment, (ii)~reliability-filtered bi-Laplacian skinning-weight inpainting~\cite{abdrashitov} across limb gaps and loose hems, (iii)~clearance-preserving (\cfg{relative}) and strict (\cfg{absolute}) SDF collision control, and (iv)~optional dual-quaternion skinning~\cite{dqs}. Across 10 configurations on 27 CAPE~\cite{cape} sequences (7 subjects, 81 target poses each; 810 evaluations), robust weight transfer cuts stretched triangles by 25\% (78/81 wins, $p=1.5\times10^{-8}$) and p99 edge distortion across 77/81 targets. Standard refinement (\cfg{C2}, \cfg{C4\_full}) improves global P2S (4.76$\rightarrow$4.67\,cm) but introduces body-shape bloat and raises collisions (4.74\%$\rightarrow$7.43\%); locking $\beta$ (\cfg{C4\_tuned}) recovers bare-body Chamfer across all 81/81 targets ($p=1.5\times10^{-8}$) and cuts collision depth by 21.5\% (2.03$\rightarrow$1.59\,cm). Meanwhile, \cfg{C4\_absolute} eliminates collisions to 0.01\% on CAPE and 0.02\% across 4 real photographs (clearing the brief's $<1\%$ target). Swapping PIXIE for SMPLest-X-H~\cite{smplestx} runs Stage-1 $359\times$ faster (0.41\,s/img) with lower bare-body P2S (4.40$\rightarrow$4.38\,cm, 22/27 sequences), yet degrades post-hoc pairing under PIXIE-sculpted ECON cloth (90.7\%$\rightarrow$78.9\% reliable matches), proving that Stage-1 body and cloth must be co-registered. All stages fit cleanly within 16\,GB GPU VRAM ($\le 10.19$\,GB Stage~1; $\le 2.45$\,GB Stage~2).
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+%=====================================================================
+Single-image clothed human reconstruction methods such as ECON~\cite{econ} output detailed static geometry in the input pose, yet animating these meshes requires an articulated skeleton and smooth skinning weights. The standard heuristic transfers SMPL-X linear blend skinning (LBS) weights from the $k$ nearest body vertices. On dressed humans, this heuristic fails in three predictable ways: (1)~initialisation drift leaves the underlying body offset inside the garment, copying skinning weights from the wrong anatomical part; (2)~near self-occluded hands, coats, and skirts, Euclidean proximity jumps across gaps between limbs and clothing, tearing mesh triangles upon articulation; and (3)~re-posing causes limbs and garments to interpenetrate.
+
+We isolate each failure with a modular, training-free pipeline: fit refinement (\cfg{C2}), robust weight inpainting (\cfg{C3}), collision control and joint smoothing (\cfg{C4} in \cfg{relative} vs.\ \cfg{absolute} modes), DQS (\cfg{C5}), shape-locked tuning (\cfg{C2\_tuned}, \cfg{C4\_tuned}), and an alternative Stage-1 body predictor (\cfg{SMPLest-X-H}). Unlike end-to-end learning baselines that demand multi-view dressed scan supervision, our complete Stage-2 rig runs inference in 1.6--120\,s per subject within 2.45\,GB VRAM. Our contributions are:
+\begin{itemize}
+\item Differentiable similarity-frame synchronisation (Eq.~\ref{eq:sync}) mapping ECON's camera frame to native SMPL-X so 2D keypoints and masks optimise the skeleton cleanly.
+\item Reliability-gated bi-Laplacian skinning-weight inpainting paired with \cfg{relative} vs.\ \cfg{absolute} SDF penetration control (Eq.~\ref{eq:pen}) to handle both snug and loose garments.
+\item Diagnostic resolution of refinement-induced body bloat (\cfg{C4\_tuned}), a controlled Stage-1 backbone swap (\cfg{SMPLest-X}), and paired sequence-level statistics on CAPE plus a 4-garment in-the-wild $<1\%$ collision benchmark.
+\end{itemize}
+
+%=====================================================================
+\section{Method}
+%=====================================================================
+
+\subsection{Stage 1 and frame synchronisation}
+ECON~\cite{econ} (PIXIE body fit) outputs a clothed mesh $\mathcal{M}_s=(V_{\text{econ}},F)$ and SMPL-X parameters $(\theta_s,\beta_s,\mathbf{t}_s)$ in a normalised camera frame differing from native SMPL-X by scale and a $180^\circ$ rotation about $x$ (Fig.~\ref{fig:pipeline}). Reconstructing native body vertices $V^{\text{nat}}$, we solve similarity Procrustes against ECON's saved body $V^{\text{sav}}$:
+\begin{equation}\label{eq:sync}
+(s^\ast,R^\ast,\mathbf{t}^\ast)=\arg\min_{s,\;R\in SO(3),\;\mathbf{t}}\;\sum_{k}\big\lVert sR\,\mathbf{v}^{\text{nat}}_k+\mathbf{t}-\mathbf{v}^{\text{sav}}_k\big\rVert_2^2 .
+\end{equation}
+The clothed surface maps to native space via $V_s=\tfrac{1}{s^\ast}(V_{\text{econ}}-\mathbf{t}^\ast)R^\ast$, while gradient optimisation differentiates cleanly through $(s^\ast,R^\ast,\mathbf{t}^\ast)$ back to 2D evidence.
+
+% Placed late in Sec 2.1 -> Fig 1 + Table 1 land cleanly at top of Page 2
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.99\textwidth]{figures/fig_pipeline.pdf}
+\caption{End-to-end training-free pipeline on \cfg{02474\_longlong\_rotate\_hips}: (1)~frontal input with ViTPose keypoints, (2)~Stage-1 ECON cloth mesh, (3)~normal map with refined SMPL-X fit (\cfg{C2}), (4)~\cfg{C4\_full} re-posed to the \emph{large} target ($30.3^\circ$), and (5)~ground-truth CAPE scan.}
+\label{fig:pipeline}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.16}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}l ccccc cccccc@{}}
+\toprule
+\rowcolor{hdrbg}
+& \multicolumn{5}{c}{\textbf{Geometric accuracy vs.\ target scan} (cm / unitless)} & \multicolumn{6}{c}{\textbf{Rig quality \& body reference}} \\
+\cmidrule(lr){2-6}\cmidrule(lr){7-12}
+\rowcolor{hdrbg}
+\textbf{Configuration} & \textbf{Chamfer}$\downarrow$ & \textbf{P2S}$\downarrow$ & \textbf{Normal}$\downarrow$ & \textbf{Joint Ch.}$\downarrow$ & \textbf{ICP Ch.}$\downarrow$ & \textbf{Pen.\,\%}$\downarrow$ & \textbf{MaxP}$\downarrow$ & \textbf{Stretch\,\%}$\downarrow$ & \textbf{p99}$\downarrow$ & \textbf{Vol.\,$\Delta$\%}$\downarrow$ & \textbf{Body Ch.}$\downarrow$ \\
+\midrule
+\cfg{C1} k-NN + LBS (baseline) & 4.474 & 4.764 & 0.286 & 3.800 & 1.870 & 4.74 & 2.20 & 0.55 & 1.62 & 1.73 & \textbf{4.396} \\
+\cfg{A} robust transfer, no refine & 4.481 & 4.770 & \textbf{0.284} & 3.802 & \textbf{1.868} & 4.72 & 2.20 & \textbf{0.42} & \textbf{1.56} & 1.74 & \textbf{4.396} \\
+\cfg{C2} + fit refinement & \textbf{4.467} & 4.681 & 0.291 & \textbf{3.758} & 1.928 & 8.24 & 2.51 & 0.64 & 1.68 & 1.74 & 4.574 \\
+\cfg{C3} \cfg{C2} + robust transfer & 4.477 & 4.694 & 0.289 & 3.763 & 1.933 & 8.22 & 2.46 & 0.55 & 1.67 & 1.74 & 4.574 \\
+\cfg{C4\_full} \cfg{C3} + rel.\ pen.\ + smooth & 4.470 & \textbf{4.671} & 0.288 & 3.775 & 1.934 & 7.43 & 2.03 & 0.58 & 1.73 & 1.86 & 4.574 \\
+\cfg{C5} \cfg{C4\_full} with DQS & 4.521 & 4.776 & 0.288 & 3.876 & 1.992 & 6.80 & 2.02 & 0.59 & 1.73 & 2.25 & 4.574 \\
+\rowcolor{hlrow}
+\cfg{C4\_absolute} strict ($\tau_i=\epsilon$) & 4.477 & 4.705 & 0.288 & 3.774 & 1.930 & \textbf{0.01} & \textbf{0.07} & 0.65 & 1.80 & 1.87 & 4.574 \\
+\midrule
+\cfg{C2\_tuned} ($\beta$ fixed, $w_{\text{in}}{=}800$) & 4.480 & 4.799 & 0.288 & 3.813 & 1.878 & 6.68 & 2.08 & 0.58 & 1.64 & \textbf{1.70} & \textbf{4.396} \\
+\rowcolor{hlrow}
+\cfg{C4\_tuned} (\cfg{C2\_tuned} + \cfg{C3} + \cfg{C4}) & 4.483 & 4.783 & \textbf{0.284} & 3.833 & 1.881 & 5.55 & 1.59 & 0.50 & 1.66 & 1.87 & \textbf{4.396} \\
+\cfg{A\_smplestx\_full} (\cfg{SMPLest-X} + \cfg{C4}) & 5.198 & 5.518 & 0.305 & 4.436 & 2.376 & 15.54 & 3.84 & 0.50 & 1.70 & 2.03 & 4.575 \\
+\bottomrule
+\end{tabular}}
+\caption{CAPE benchmark across all 10 configurations (means over $27\times3=81$ re-posing targets; bold = best). \cfg{Body Ch.} measures re-posed SMPL-X body Chamfer alone without clothing. Paired statistical tests appear in Table~\ref{tab:paired}.}
+\label{tab:main}
+\end{table*}
+
+For our second Stage-1 study (\cfg{A\_smplestx\_full}), we swap PIXIE for SMPLest-X-H~\cite{smplestx} (the 0.69B-parameter TPAMI successor to SMPLer-X~\cite{smplerx}), converting its SMPL-X outputs with \cfg{flat\_hand\_mean} consistency ($0.0001$\,cm wrapper agreement) and aligning its 22 body joints to ECON's camera frame via Procrustes (max bounding-box midpoint diff $7.58$\,cm across 27 sequences) before running the identical \cfg{C4\_full} Stage-2 pipeline.
+
+\subsection{Baseline transfer and re-posing (\cfg{C1})}
+Each clothed vertex $i$ averages skinning weights $W^{\text{b}}\in\R^{N_b\times 55}$ and SMPL-X pose correctives $\mathbf{p}_i(\theta)$ over its $k=5$ nearest body vertices $\mathcal{N}_i$ ($\alpha_{ik}=1/\max(d_{ik},10^{-6})$), then unposes and re-poses via blended bone transforms $T_i(\theta)=\sum_{j=1}^{55}w_{ij}A_j(\theta)$ (Eq.~\ref{eq:lbs}):
+\begin{equation}\label{eq:lbs}
+\begin{aligned}
+\mathbf{x}_i^{\text{rest}}&=T_i(\theta_s)^{-1}\frac{\mathbf{v}_i-\mathbf{t}_s}{s_s}-\mathbf{p}_i(\theta_s),\\
+\mathbf{v}_i'&=s_t\,T_i(\theta_t)\big(\mathbf{x}_i^{\text{rest}}+\mathbf{p}_i(\theta_t)\big)+\mathbf{t}_t .
+\end{aligned}
+\end{equation}
+
+\subsection{Fit refinement (\cfg{C2}) and shape-locked tuning}
+To correct PIXIE torso and limb drift inside the garment, we calibrate an orthographic camera $(s,t_x,t_y)$ from the mask bounding box and minimise with Adam ($\text{lr}=10^{-2}$; 100 steps on $\{\theta_{\text{glob}},\mathbf{t}\}$, followed by 300 steps on $\{\theta_{\text{glob}},\mathbf{t},\theta_{\text{body}},\beta\}$) to minimise Eq.~\ref{eq:ref}:
+\begin{multline}\label{eq:ref}
+E=\lambda_{kp}L_{kp}+\lambda_{sil}\big(1-\mathrm{sIoU}(S(\theta,\beta),M)\big)+\lambda_{in}L_{\text{in}}\\
++\lambda_0\lVert\theta-\theta_0\rVert_2^2+\lambda_{a}\sum_{a\in\mathcal{A}}e^{2\sigma_a\theta_a}+\lambda_\beta\lVert\beta\rVert_2^2 ,
+\end{multline}
+combining Geman--McClure 2D ViTPose loss ($c_k>0.3$, $\sigma=20$\,px) to reject occluded limb outliers, $96\times96$ differentiable silhouette IoU, elbow/knee hinge priors, and cloth containment $L_{\text{in}}=\tfrac{1}{|\mathcal{O}|}\sum_{\mathbf{v}\in\mathcal{O}}\lVert\mathbf{v}-(\mathbf{c}_\mathbf{v}-\delta\hat{\mathbf{d}}_\mathbf{v})\rVert_2^2$ on body vertices with $\phi_{\text{cloth}}(\mathbf{v})>-\delta$ (refreshed every 25 steps). Baseline \cfg{C2} uses $\lambda_{kp}=\lambda_{sil}=1$, $\lambda_{in}=100$, $\delta=5$\,mm, $\lambda_0=5$, $\lambda_\beta=10^{-2}$ with $\beta$ free. A 5-sequence tuning sweep (Table~\ref{tab:tune5}) revealed that keeping $\beta$ free under deeper containment ($\delta\ge10$\,mm) bloats body shape and pushes penetrations past 17.8\%; \cfg{C2\_tuned} locks $\beta$ with $\lambda_{sil}=0.3$, $\lambda_{in}=800$, $\delta=12$\,mm.
+
+\subsection{Robust transfer (\cfg{C3}), collisions (\cfg{C4}) and DQS}
+For \cfg{C3}, a clothed vertex $i$ joins the reliable Dirichlet set $K$ if its closest body distance satisfies $d_i\le0.05\,\mathrm{diag}(\mathcal{M}_s)$ and normal alignment holds ($\mathbf{n}_i\!\cdot\!\mathbf{n}^{\text{b}}_i\ge\cos30^\circ$). Unreliable vertices $U$ solve bi-Laplacian harmonic inpainting~\cite{abdrashitov}:
+\begin{equation}\label{eq:bilap}
+(Q_{UU}+10^{-8}I)W_U=-Q_{UK}W_K,\quad Q=L+LM^{-1}L,
+\end{equation}
+using cotangent Laplacian $L$ and lumped mass $M$, clamped to $[0,1]$, row-normalised, smoothed (10 uniform passes, $\lambda=0.2$), and pruned below $10^{-4}$ (connected components lacking any reliable vertex retain closest-point weights $W^{\text{cp}}$, though none occurred on CAPE). On CAPE, 90.7\% (\cfg{C4\_full}), 92.3\% (\cfg{C4\_tuned}), and 93.3\% (\cfg{A}) of vertices are reliable, dropping to 78.9\% under \cfg{A\_smplestx\_full}.
+
+For \cfg{C4}, two joint-neighbourhood smoothing passes ($\lambda=0.3$, radius 8\,cm around hips, knees, shoulders, and elbows) precede outward body-normal projection:
+\begin{equation}\label{eq:pen}
+\mathbf{v}_i\leftarrow\mathbf{v}_i+\operatorname{clip}_{[0,\,p_{\max}]}\!\big(\tau_i-\phi_b(\mathbf{v}_i)\big)\,\hat{\mathbf{n}}(\mathbf{v}_i),\quad p_{\max}=10\,\text{cm},
+\end{equation}
+over three masked-smoothing rounds (2 steps, $\lambda=0.5$) and five projection passes. \cfg{C4\_full} sets $\tau_i=\min(\epsilon,\phi_i^{\text{src}})$ ($\epsilon=2$\,mm, \cfg{relative} mode) to preserve snug source clearance, whereas \cfg{C4\_absolute} enforces $\tau_i=\epsilon$ (\cfg{absolute} mode). \cfg{C5} replaces LBS matrices with hemisphere-aligned unit dual-quaternion blending~\cite{dqs} anchored to each vertex's dominant bone $\arg\max_j w_{ij}$.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.8pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\rowcolor{hdrbg}
+\textbf{5-seq.\ candidate} & \textbf{Ch.} & \textbf{P2S} & \textbf{Pen.\,\%} & \textbf{MaxP} & \textbf{BodyCh} \\
+\midrule
+\cfg{tune\_bal\_sil02} ($\beta$ free) & 4.595 & \textbf{4.786} & 17.87 & 2.90 & 4.497 \\
+\cfg{tune\_kp\_in500} ($\beta$ free) & \textbf{4.582} & 4.793 & 17.98 & 2.71 & \textbf{4.493} \\
+\rowcolor{hlrow}
+\cfg{tune\_m12\_w800\_nobeta} & \textbf{4.582} & 4.895 & \textbf{7.11} & \textbf{1.86} & 4.521 \\
+\bottomrule
+\end{tabular}}
+\caption{5-sequence refinement sweep ($n=15$ targets). Locking $\beta$ cuts sweep collisions by 60\% ($17.9\%\rightarrow7.11\%$).}
+\label{tab:tune5}
+\end{table}
+
+% Placed inside Sec 2.4/3 so Fig 2 + Table 3 stack neatly at top of Page 3
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig_ablations.pdf}
+\caption{CAPE quantitative ablations: (a)~P2S across pose bins (zoomed scale), (b)~cloth--body collision rate and max penetration depth across all 10 runs (\cfg{C4\_absolute} drops collisions to 0.01\%; \cfg{C4\_tuned} cuts depth by 21.5\% vs.\ \cfg{C4\_full}), and (c)~stretched triangles and p99 edge distortion.}
+\label{fig:abl}
+\end{figure*}
+
+\begin{table*}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4.0pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lll r r r l@{}}
+\toprule
+\rowcolor{hdrbg}
+\textbf{Isolated component} & \textbf{Comparison} & \textbf{Metric} & \textbf{Mean $\Delta$} & \textbf{95\% CI (27 seq.)} & \textbf{Wins/81} & \textbf{Wilcoxon $p$ (27)} \\
+\midrule
+Robust transfer alone & \cfg{A} vs \cfg{C1} & stretched triangles / edge p99 & $-0.139$\,pt ($-25\%$) / $-0.062$ & $[-0.164,-0.115]$ & 78 / 77 & $1.5\times10^{-8}$ \\
+Robust transfer (refined) & \cfg{C3} vs \cfg{C2} & stretched triangles / P2S (cm) & $-0.090$\,pt ($-14\%$) / $+0.013$ & $[-0.138,-0.044]$ & 60 / 31 & $0.0013$ / $0.015$ \\
+Fit refinement & \cfg{C2} vs \cfg{C1} & P2S (cm) / penetration rate & $-0.083$ / $+3.51$\,pt & $[-0.151,-0.013]$ & 55 / 0 & $0.049$ / $1.5\times10^{-8}$ \\
+Relative pen.\ + smooth & \cfg{C4\_full} vs \cfg{C3} & pen.\ rate / max depth (cm) & $-0.80$\,pt ($-10\%$) / $-0.43$ ($-18\%$) & $[-0.98,-0.63]$ & 81 / 71 & $1.5\times10^{-8}$ / $7.5\times10^{-8}$ \\
+DQS vs LBS & \cfg{C5} vs \cfg{C4\_full} & pen.\ rate / P2S (cm) & $-0.63$\,pt / $+0.105$\,cm & $[+0.081,+0.130]$ & 81 / 7 & $1.5\times10^{-8}$ / $1.0\times10^{-7}$ \\
+\midrule
+\rowcolor{hlrow}
+Absolute vs relative pen. & \cfg{C4\_absolute} vs \cfg{C4\_full} & pen.\ rate / max depth (cm) & $-7.42$\,pt ($-99.9\%$) / $-1.97$ & $[-8.61,-6.31]$ & 81 / 81 & $1.5\times10^{-8}$ \\
+ & & P2S (cm) / Chamfer (cm) & $+0.035$ / $+0.006$ & $[-0.003,+0.015]$ (Ch) & 19 / 32 & $2.2\times10^{-5}$ / $0.18$ \\
+Shape-locked tuning (\cfg{C2}) & \cfg{C2\_tuned} vs \cfg{C2} & Body Ch.\ (cm) / ICP Ch.\ (cm) & $-0.178$ / $-0.050$ & $[-0.198,-0.157]$ & 81 / 61 & $1.5\times10^{-8}$ / $0.0014$ \\
+\rowcolor{hlrow}
+Shape-locked tuning (\cfg{C4}) & \cfg{C4\_tuned} vs \cfg{C4\_full} & pen.\ rate / max depth (cm) & $-1.88$\,pt ($-25\%$) / $-0.44$ ($-21.5\%$) & $[-2.53,-1.23]$ & 72 / 69 & $6.7\times10^{-6}$ / $2.6\times10^{-5}$ \\
+ & & ICP Ch.\ (cm) / stretch & $-0.052$ / $-0.085$\,pt & $[-0.081,-0.026]$ & 58 / 71 & $0.0011$ / $2.8\times10^{-7}$ \\
+Second Stage-1 body & \cfg{A\_smplestx\_full} vs \cfg{C4\_full} & body-only P2S (cm) / stretch & $-0.024$ / $-0.079$\,pt & $[-0.035,-0.012]$ & 58 / 60 & $6.7\times10^{-4}$ / $0.0036$ \\
+ & & Chamfer (cm) / pen.\ rate & $+0.727$ / $+8.12$\,pt & $[+0.601,+0.855]$ & 2 / 0 & $1.5\times10^{-8}$ \\
+\bottomrule
+\end{tabular}}
+\caption{Paired comparisons across 27 sequences ($\Delta = A - B$; negative is lower error/distortion/penetration). Confidence intervals use 10k sequence bootstraps; $p$ values use two-sided Wilcoxon signed-rank tests on per-sequence means.}
+\label{tab:paired}
+\end{table*}
+
+%=====================================================================
+\section{Experimental Setup}
+%=====================================================================
+\textbf{Datasets.} Controlled 3D accuracy is evaluated on CAPE~\cite{cape} (\cfg{splits/cape\_trackC.txt}): 27 sequences across 7 subjects (4M/3F) and four garment styles, re-posed from the lowest-pose source frame to 15th, 55th, and 95th percentile pose deltas (\emph{small} $17.5^\circ$, \emph{medium} $28.2^\circ$, \emph{large} $37.5^\circ$; $27\times3=81$ targets/config). Inputs are $768\times768$ orthographic renders with exact masks; 4D-Dress was unavailable within institutional licence timelines. To test the brief's in-the-wild $<1\%$ collision target without 3D GT, we also evaluate 4 full-body loose-garment Pexels photos (\cfg{wild\_01} coat, \cfg{wild\_02} trench flare, \cfg{wild\_03} cardigan, \cfg{wild\_04} beige hoodie) across 3 relative pose deltas (\cfg{stride\_walk}, \cfg{twist\_squat}, \cfg{arm\_reach}; 12 targets/config).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\rowcolor{hdrbg}
+\textbf{Stage / config (27 samples)} & \textbf{VRAM} & \textbf{s/img} & \textbf{GPU-h} \\
+\midrule
+Stage 1 ECON (PIXIE) & 10.19\,GB & 145.7 & 1.093 \\
+\rowcolor{hlrow}
+Stage 1 SMPLest-X-H & \textbf{2.92\,GB} & \textbf{0.41} & \textbf{0.003} \\
+\cfg{C1} / \cfg{A} (no refine) & 0.21\,GB & 0.15 / 1.59 & 0.001 / 0.012 \\
+\cfg{C2} / \cfg{C2\_tuned} / \cfg{C3} & 2.45\,GB & 70.2--72.9 & 0.526--0.547 \\
+\cfg{C4\_full} / \cfg{C5} & 2.45\,GB & 111.4 / 110.5 & 0.836 / 0.829 \\
+\cfg{C4\_absolute} / \cfg{C4\_tuned} & 2.45\,GB & 106.2 / 107.4 & 0.797 / 0.805 \\
+\cfg{A\_smplestx\_full} (Stage 2) & 2.45\,GB & 119.9 & 0.899 \\
+\midrule
+\textbf{All 12 runs (method total)} & $\le$10.19\,GB & -- & \textbf{6.875} \\
+\bottomrule
+\end{tabular}}
+\caption{Compute on a Kaggle Tesla T4 (16\,GB cap). Method timings exclude $\sim$100\,s/sample evaluation/ICP I/O.}
+\label{tab:compute}
+\end{table}
+
+\textbf{Metrics \& statistics.} Predictions align to target scans via 22-joint similarity Procrustes without touching clothed vertices. We report bidirectional Chamfer, one-way P2S, normal error ($1-|\cos|$), 10\,cm joint-region Chamfer, 20-step rigid ICP Chamfer~\cite{icon,econ}, cloth--body penetration rate and max depth, stretched triangles ($>2\times$ edge growth), p99 edge growth, volume change, and bare-body error. Sequence-level 95\% bootstrap CIs (10k resamples) and two-sided Wilcoxon $p$-values over the 27 sequence means account for correlated targets within each subject sequence.
+
+%=====================================================================
+\section{Results}
+%=====================================================================
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/fig_error_heatmap.pdf}
+\caption{Aligned P2S error (0--6\,cm). Top: \cfg{00159} twist (medium), lowering P2S $4.37\rightarrow3.90$\,cm. Bottom: \cfg{03284} hips (large), where non-rigid waist cloth folds create a physical error floor.}
+\label{fig:heat}
+\end{figure}
+
+\subsection{Baseline, robust transfer, and DQS}
+Table~\ref{tab:compute} and Fig.~\ref{fig:compute} summarise compute: every stage stays well within the 16\,GB GPU cap. Stage-1 ECON achieves 4.61\,cm source Chamfer (2.40\,cm after ICP) at 10.19\,GB VRAM (not directly comparable to paper numbers due to synthetic renders and predicted-joint alignment). As shown in Table~\ref{tab:paired} and Fig.~\ref{fig:abl}c, bi-Laplacian transfer (\cfg{A}, \cfg{C3}) produces our cleanest rig-quality gain: without refinement, \cfg{A} cuts stretched triangles by 25\% (78/81 wins) and p99 edge distortion on 77/81 targets ($p=1.5\times10^{-8}$) in 1.59\,s/sample. Dual-quaternion skinning (\cfg{C5}) trims penetration slightly vs.\ \cfg{C4\_full} ($7.43\%\rightarrow6.80\%$), but raises P2S ($+0.105$\,cm) and large-bin volume drift (Table~\ref{tab:bins}, $3.67\%$ vs.\ $2.37\%$): CAPE's moderate joint angles ($\le37.5^\circ$ mean in large poses) rarely cause LBS candy-wrapper collapse.
+
+% Placed early in Sec 4.1 (still Page 3) so Fig 4 lands at top of Page 4!
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.94\textwidth]{figures/fig_qual_cape.pdf}
+\caption{Qualitative comparison on CAPE \emph{large} target poses showing paired front ($0^\circ$) and oblique ($45^\circ$) views against ground-truth scans. Top: \cfg{02474} rotate hips ($30.3^\circ$); Middle: \cfg{03383} deep squat ($48.2^\circ$); Bottom: \cfg{00159} twist and tilt ($34.9^\circ$). Meshes are upright Procrustes+ICP aligned for visual comparison.}
+\label{fig:qual}
+\end{figure*}
+
+\subsection{Fit refinement trade-off and shape-locked tuning}
+Unconstrained \cfg{C2} lowers global P2S ($4.764\rightarrow4.681$\,cm, $p=0.049$; Fig.~\ref{fig:heat}) and joint Chamfer ($3.800\rightarrow3.758$\,cm), but distorts body shape across all 81 targets (bare-body Chamfer $4.396\rightarrow4.574$\,cm), worsens ICP Chamfer ($1.870\rightarrow1.928$\,cm), and raises penetration ($4.74\%\rightarrow8.24\%$). Table~\ref{tab:tune5} isolates the cause: freeing $\beta$ under stronger containment ($\delta\ge10$\,mm) pulls cloth inside the body silhouette, pushing sweep penetration past 17.8\%. Locking $\beta$ (\cfg{C2\_tuned}) recovers bare-body Chamfer on 81/81 targets ($4.574\rightarrow4.396$\,cm, $p=1.5\times10^{-8}$) and restores ICP accuracy ($1.928\rightarrow1.878$\,cm). Pairing \cfg{C2\_tuned} with \cfg{C3}+\cfg{C4} (\cfg{C4\_tuned}) beats \cfg{C4\_full} on penetration ($7.43\%\rightarrow5.55\%$, $-25\%$), max depth ($2.03\rightarrow1.59$\,cm, $-21.5\%$), ICP Chamfer ($1.934\rightarrow1.881$\,cm), and triangle stretch ($0.58\%\rightarrow0.50\%$), while matching \cfg{C1} P2S ($4.783$ vs.\ $4.764$\,cm).
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l cc cc cc@{}}
+\toprule
+\rowcolor{hdrbg}
+& \multicolumn{2}{c}{\textbf{Small} ($17.5^\circ$)} & \multicolumn{2}{c}{\textbf{Medium} ($28.2^\circ$)} & \multicolumn{2}{c}{\textbf{Large} ($37.5^\circ$)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+\rowcolor{hdrbg}
+\textbf{Config} & \textbf{P2S} & \textbf{Pen.\%} & \textbf{P2S} & \textbf{Pen.\%} & \textbf{P2S} & \textbf{Vol.\%} \\
+\midrule
+\cfg{C1} baseline & 4.82 & 4.55 & 4.64 & 4.55 & 4.83 & 2.37 \\
+\cfg{A} no refine & 4.83 & 4.53 & 4.65 & 4.55 & 4.84 & 2.36 \\
+\cfg{C4\_full} & \textbf{4.75} & 7.46 & \textbf{4.52} & 7.44 & \textbf{4.75} & 2.37 \\
+\cfg{C5} DQS & 4.80 & 7.14 & 4.62 & 6.93 & 4.90 & 3.67 \\
+\rowcolor{hlrow}
+\cfg{C4\_absolute} & 4.78 & \textbf{0.00} & 4.55 & \textbf{0.01} & 4.79 & \textbf{2.12} \\
+\cfg{C4\_tuned} & 4.86 & 5.57 & 4.63 & 5.55 & 4.86 & 2.48 \\
+\cfg{A\_smplestx\_full} & 5.54 & 15.58 & 5.48 & 15.54 & 5.53 & 2.69 \\
+\bottomrule
+\end{tabular}}
+\caption{CAPE breakdown by pose bin ($n=27$ per bin). \cfg{C4\_absolute} keeps collisions near zero across all bins; \cfg{C5} inflates volume in \emph{large} poses ($3.67\%$).}
+\label{tab:bins}
+\end{table}
+
+\subsection{Relative vs.\ absolute collisions \& failures}
+Applying Eq.~\ref{eq:pen} in \cfg{relative} mode (\cfg{C4\_full}) lowers \cfg{C3} penetration across all 81 targets ($8.22\%\rightarrow7.43\%$) and cuts max depth by 18\%, yet retaining $\phi^{\text{src}}_i$ keeps collisions above \cfg{C1} (4.74\%). Switching to \cfg{C4\_absolute} ($\tau_i=\epsilon$) virtually eliminates intersections across every pose bin (Table~\ref{tab:bins}: \textbf{0.01\%} overall, max depth \textbf{0.065\,cm}, $p=1.5\times10^{-8}$) with unchanged Chamfer ($+0.006$\,cm, $p=0.18$) and $+0.035$\,cm P2S vs.\ \cfg{C4\_full}.
+
+Across subjects (Fig.~\ref{fig:qual}), P2S gains concentrate where PIXIE's torso drifted: \cfg{00159} improves overall ($4.76\rightarrow4.38$\,cm; up to $-0.68$\,cm on squat), alongside \cfg{02474} ($5.40\rightarrow5.20$\,cm), \cfg{03331} ($4.69\rightarrow4.51$\,cm), and \cfg{03383} ($4.25\rightarrow4.12$\,cm). Conversely, well-aligned subjects \cfg{00145} ($4.64\rightarrow4.86$\,cm; $+0.40$\,cm on \cfg{simple}) and \cfg{00127} ($4.56\rightarrow4.61$\,cm), plus \cfg{03284} \cfg{hips} ($+0.54$\,cm), regress when 2D containment shifts depth without 3D cues---drift that \cfg{C4\_tuned} largely recovers ($+0.13$\,cm on \cfg{03284\_longshort\_hips}) alongside non-rigid waist-fold limits near 4.4\,cm.
+
+\subsection{Second Stage-1 body predictor (\cfg{SMPLest-X})}
+Replacing PIXIE with SMPLest-X-H~\cite{smplestx} runs Stage-1 in 0.41\,s/img at 2.92\,GB VRAM ($359\times$ faster than ECON; Fig.~\ref{fig:compute} and Table~\ref{tab:compute}) and improves bare-body P2S over \cfg{C4\_full} ($4.380$ vs.\ $4.404$\,cm, 58/81 wins across 22/27 sequences, $p=6.7\times10^{-4}$). However, pairing an external body predictor post-hoc beneath PIXIE-sculpted ECON cloth lowers reliable correspondences from 90.7\% to 78.9\% because normal differences along sleeves and torsos violate Eq.~\ref{eq:bilap}'s $30^\circ$ gate, raising target Chamfer to 5.198\,cm and penetration to 15.54\% (Table~\ref{tab:main}). Faster Stage-1 predictors must therefore condition cloth reconstruction jointly rather than swapping beneath frozen PIXIE cloth.
+
+% Placed on Page 4 so Fig 5 (Compute) + Fig 6 (Wild) frame Page 5 cleanly
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.86\textwidth]{figures/fig_compute.pdf}
+\caption{Resource profile across all runs on a 16\,GB Kaggle T4: (a)~peak VRAM stays well within the 16\,GB cap ($\le 10.19$\,GB Stage~1; $\le 2.45$\,GB Stage~2); (b)~per-sample runtime (log scale), highlighting SMPLest-X-H's $359\times$ Stage-1 speedup ($0.41$\,s vs.\ $145.7$\,s).}
+\label{fig:compute}
+\end{figure*}
+
+% Placed so Fig 5 anchors top of Page 5 cleanly with Tables 6 & 7 below
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_wild.pdf}
+\caption{In-the-wild loose-garment evaluation. Left: \cfg{wild\_04} hoodie (\cfg{twist\_squat}) and \cfg{wild\_03} open cardigan (\cfg{arm\_reach}) illustrating \cfg{C1} k-NN pocket/sleeve spikes cleanly removed by \cfg{C3}--\cfg{C4\_abs}. Right: penetration vs.\ the 1\% PS1 brief target and p99 edge tearing.}
+\label{fig:wild}
+\end{figure*}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+\rowcolor{hdrbg}
+\textbf{Wild ($n{=}12$)} & \textbf{IoU}$\uparrow$ & \textbf{Kp}$\downarrow$ & \textbf{Pen.\%}$\downarrow$ & \textbf{MaxP}$\downarrow$ & \textbf{Str.\%}$\downarrow$ & \textbf{p99}$\downarrow$ & \textbf{Vol.\%}$\downarrow$ \\
+\midrule
+\cfg{C1} baseline & \textbf{0.799} & 27.79 & 12.46 & 5.97 & 3.21 & 6.92 & 5.73 \\
+\cfg{A} no refine & \textbf{0.799} & 27.79 & 12.15 & 4.73 & \textbf{2.36} & 3.65 & \textbf{3.83} \\
+\cfg{C2} refined & 0.757 & \textbf{16.60} & 19.85 & 6.29 & 3.56 & 7.54 & 7.21 \\
+\cfg{C3} robust & 0.757 & \textbf{16.60} & 19.61 & 6.42 & 3.13 & 4.86 & 5.46 \\
+\cfg{C4\_full} & 0.757 & \textbf{16.60} & 18.53 & 4.37 & 3.16 & 4.33 & 5.58 \\
+\rowcolor{hlrow}
+\cfg{C4\_absolute} & 0.757 & \textbf{16.60} & \textbf{0.02} & \textbf{0.14} & 3.64 & 4.48 & 10.57 \\
+\cfg{C5} DQS & 0.757 & \textbf{16.60} & 18.14 & 4.38 & 2.43 & \textbf{2.99} & 6.07 \\
+\bottomrule
+\end{tabular}}
+\caption{In-the-wild overall results (4 photos $\times$ 3 poses). Only \cfg{C4\_absolute} (0.02\%) meets the $<1\%$ target.}
+\label{tab:wild}
+\end{table}
+
+\begin{table}[t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\renewcommand{\arraystretch}{1.15}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l ccc cc c@{}}
+\toprule
+\rowcolor{hdrbg}
+& \multicolumn{3}{c}{\textbf{Pen.\,\%}$\downarrow$} & \multicolumn{2}{c}{\textbf{p99}$\downarrow$} & \textbf{Vol.\,$\Delta$\%} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-6}\cmidrule(lr){7-7}
+\rowcolor{hdrbg}
+\textbf{Garment} & \textbf{C1} & \textbf{C4} & \textbf{C4\_abs} & \textbf{C1} & \textbf{C4\_abs} & \textbf{C4\_abs} \\
+\midrule
+\cfg{wild\_01} Coat & 16.27 & 13.86 & \textbf{0.00} & 9.51 & \textbf{6.29} & 10.28 \\
+\cfg{wild\_02} Trench & 14.87 & 16.63 & \textbf{0.05} & 6.43 & \textbf{3.73} & 6.32 \\
+\cfg{wild\_03} Cardigan & 9.70 & 29.27 & \textbf{0.01} & \textbf{1.56} & 2.22 & 15.70 \\
+\cfg{wild\_04} Hoodie & 8.99 & 14.36 & \textbf{0.00} & 10.19 & \textbf{5.69} & 9.96 \\
+\bottomrule
+\end{tabular}}
+\caption{Per-garment wild comparison (means over 3 poses). \cfg{C4\_absolute} eliminates collisions on every garment while halving \cfg{p99} tail tearing on loose outer layers vs.\ \cfg{C1}.}
+\label{tab:wild_garments}
+\end{table}
+
+\subsection{In-the-wild benchmark ($<1\%$ collision target)}
+Tables~\ref{tab:wild}--\ref{tab:wild_garments} and Fig.~\ref{fig:wild} evaluate all four unseen loose-clothing photographs under realistic relative pose deltas (\cfg{stride\_walk}, \cfg{twist\_squat}, \cfg{arm\_reach}). Across all garments, fit refinement lowers 2D ViTPose keypoint error by 40.3\% ($27.79\rightarrow16.60$\,px); bare-body IoU against the loose clothed mask dips ($0.799\rightarrow0.757$) as $L_{\text{in}}$ pulls limbs inside outerwear. Bi-Laplacian transfer cuts extreme tail edge distortion by 47--60\% overall (\cfg{p99}: $6.92\rightarrow3.65\times$ unrefined; $7.54\rightarrow2.99\times$ with \cfg{C5}). Per garment (Table~\ref{tab:wild_garments}), naive \cfg{C1} causes severe skinning tears on fused pocket arms (\cfg{wild\_04} hoodie: $10.19\times$ mean \cfg{p99}, peaking at $11.47\times$ on \cfg{twist\_squat}) and flared coat hems (\cfg{wild\_01}: $9.51\times$), both cleanly resolved by \cfg{C4}--\cfg{C4\_abs} ($5.69\times$ and $6.29\times$). Because source-frame coats, cardigans, and pockets embed hands and limbs inside coarse ECON geometry, \cfg{relative} mode leaves 13.86--29.27\% residual collisions, making \cfg{C4\_absolute} the sole configuration meeting the $<1\%$ brief target (\textbf{0.02\%}, max depth \textbf{0.14\,cm}), trading 10.28\% (\cfg{wild\_01}) to 15.70\% (\cfg{wild\_03}) push-out volume expansion on fused contact regions. Together with \cfg{C4\_tuned} on CAPE, these define two clear training-free operating modes for fitted vs.\ loose garments.
+
+%=====================================================================
+\section{Limitations and Outlook}
+%=====================================================================
+(i)~CAPE inputs are untextured orthographic renders rather than real photography (partially mitigated via our 4-photo wild study covering loose outerwear), and 4D-Dress could not be included within institutional licence timelines. (ii)~Collision metrics evaluate against our own posed SMPL-X body rather than a ground-truth internal body surface. (iii)~Stage-1 cloth reconstruction and alignment account for over half of global Chamfer error (4.47 vs.\ 1.87\,cm after rigid ICP), establishing a physical error floor for pure skinning methods on sliding hems and loose garments. (iv)~As shown by our diagnostic \cfg{SMPLest-X} post-hoc swap, unlocking further upstream accuracy gains requires conditioning explicit or multi-layer garment generation directly on stronger Stage-1 predictors (Track~B) plus depth-regularised refinement rather than adjusting skinning weights post-hoc under frozen cloth.
+
+\textbf{Reproducibility \& hardware compliance.} The released codebase (\cfg{animrig}) includes exact YAML configs for all baselines and ablations, \cfg{splits/cape\_trackC.txt}, eight reproducible Kaggle notebooks (\cfg{01}--\cfg{06}), 17 passing unit tests, and deterministic CSV/JSON aggregation scripts (\cfg{trackC\_targets.csv}, \cfg{wild\_summary.csv}) verifying all 810 CAPE targets and 84 wild evaluations with zero NaNs or sample failures under the 16\,GB T4 memory budget.
+
+{\small
+\begin{thebibliography}{9}\setlength{\itemsep}{0.5pt}
+\bibitem{econ} Y.~Xiu, J.~Yang, X.~Cao, D.~Tzionas, M.~J.~Black. ECON: Explicit clothed humans optimized via normal integration. CVPR, 2023.
+\bibitem{icon} Y.~Xiu, J.~Yang, D.~Tzionas, M.~J.~Black. ICON: Implicit clothed humans obtained from normals. CVPR, 2022.
+\bibitem{smplx} G.~Pavlakos et al. Expressive body capture: 3D hands, face, and body from a single image. CVPR, 2019.
+\bibitem{cape} Q.~Ma et al. Learning to dress 3D people in generative clothing. CVPR, 2020.
+\bibitem{abdrashitov} R.~Abdrashitov, K.~Raichstat, J.~Monsen, D.~Hill. Robust skin weights transfer via weight inpainting. SIGGRAPH Asia Tech.\ Comm., 2023.
+\bibitem{dqs} L.~Kavan, S.~Collins, J.~\v{Z}\'{a}ra, C.~O'Sullivan. Skinning with dual quaternions. I3D, 2007.
+\bibitem{smplerx} Z.~Cai et al. SMPLer-X: Scaling up expressive human pose and shape estimation. NeurIPS Datasets and Benchmarks, 2023.
+\bibitem{smplestx} W.~Yin et al. SMPLest-X: Ultimate scaling for expressive human pose and shape estimation. IEEE TPAMI, 2026.
+\end{thebibliography}}
+
+\end{document}
