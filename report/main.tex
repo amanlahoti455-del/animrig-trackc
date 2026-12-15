@@ -340,25 +340,25 @@ Replacing PIXIE with SMPLest-X-H~\cite{smplestx} runs Stage-1 in 0.41\,s/img at 
 \begin{table}[t]
 \centering
 \scriptsize
-\setlength{\tabcolsep}{2.4pt}
+\setlength{\tabcolsep}{2.0pt}
 \renewcommand{\arraystretch}{1.15}
 \resizebox{\columnwidth}{!}{%
-\begin{tabular}{@{}lccccccc@{}}
+\begin{tabular}{@{}lcccccccc@{}}
 \toprule
 \rowcolor{hdrbg}
-\textbf{Wild ($n{=}12$)} & \textbf{IoU}$\uparrow$ & \textbf{Kp}$\downarrow$ & \textbf{Pen.\%}$\downarrow$ & \textbf{MaxP}$\downarrow$ & \textbf{Str.\%}$\downarrow$ & \textbf{p99}$\downarrow$ & \textbf{Vol.\%}$\downarrow$ \\
+\textbf{Wild ($n{=}12$)} & \textbf{IoU}$\uparrow$ & \textbf{ViT}$\downarrow$ & \textbf{YOLO}$\downarrow$ & \textbf{Pen.\%}$\downarrow$ & \textbf{MaxP}$\downarrow$ & \textbf{Str.\%}$\downarrow$ & \textbf{p99}$\downarrow$ & \textbf{Vol.\%}$\downarrow$ \\
 \midrule
-\cfg{C1} baseline & \textbf{0.799} & 27.79 & 12.46 & 5.97 & 3.21 & 6.92 & 5.73 \\
-\cfg{A} no refine & \textbf{0.799} & 27.79 & 12.15 & 4.73 & \textbf{2.36} & 3.65 & \textbf{3.83} \\
-\cfg{C2} refined & 0.757 & \textbf{16.60} & 19.85 & 6.29 & 3.56 & 7.54 & 7.21 \\
-\cfg{C3} robust & 0.757 & \textbf{16.60} & 19.61 & 6.42 & 3.13 & 4.86 & 5.46 \\
-\cfg{C4\_full} & 0.757 & \textbf{16.60} & 18.53 & 4.37 & 3.16 & 4.33 & 5.58 \\
+\cfg{C1} baseline & \textbf{0.799} & 27.79 & 27.04 & 12.46 & 5.97 & 3.21 & 6.92 & 5.73 \\
+\cfg{A} no refine & \textbf{0.799} & 27.79 & 27.04 & 12.15 & 4.73 & \textbf{2.36} & 3.65 & \textbf{3.83} \\
+\cfg{C2} refined & 0.757 & \textbf{16.60} & \textbf{16.81} & 19.85 & 6.29 & 3.56 & 7.54 & 7.21 \\
+\cfg{C3} robust & 0.757 & \textbf{16.60} & \textbf{16.81} & 19.61 & 6.42 & 3.13 & 4.86 & 5.46 \\
+\cfg{C4\_full} & 0.757 & \textbf{16.60} & \textbf{16.81} & 18.53 & 4.37 & 3.16 & 4.33 & 5.58 \\
 \rowcolor{hlrow}
-\cfg{C4\_absolute} & 0.757 & \textbf{16.60} & \textbf{0.02} & \textbf{0.14} & 3.64 & 4.48 & 10.57 \\
-\cfg{C5} DQS & 0.757 & \textbf{16.60} & 18.14 & 4.38 & 2.43 & \textbf{2.99} & 6.07 \\
+\cfg{C4\_absolute} & 0.757 & \textbf{16.60} & \textbf{16.81} & \textbf{0.02} & \textbf{0.14} & 3.64 & 4.48 & 10.57 \\
+\cfg{C5} DQS & 0.757 & \textbf{16.60} & \textbf{16.81} & 18.14 & 4.38 & 2.43 & \textbf{2.99} & 6.07 \\
 \bottomrule
 \end{tabular}}
-\caption{In-the-wild overall results (4 photos $\times$ 3 poses). Only \cfg{C4\_absolute} (0.02\%) meets the $<1\%$ target.}
+\caption{In-the-wild results (4 photos $\times$ 3 poses; \cfg{YOLO}: held-out \cfg{yolo11x-pose}). Only \cfg{C4\_absolute} (0.02\%) meets $<1\%$.}
 \label{tab:wild}
 \end{table}
 
@@ -387,14 +387,14 @@ Replacing PIXIE with SMPLest-X-H~\cite{smplestx} runs Stage-1 in 0.41\,s/img at 
 \end{table}
 
 \subsection{In-the-wild benchmark ($<1\%$ collision target)}
-Tables~\ref{tab:wild}--\ref{tab:wild_garments} and Fig.~\ref{fig:wild} evaluate all four unseen loose-clothing photographs under realistic relative pose deltas (\cfg{stride\_walk}, \cfg{twist\_squat}, \cfg{arm\_reach}). Across all garments, fit refinement lowers 2D ViTPose keypoint error by 40.3\% ($27.79\rightarrow16.60$\,px); bare-body IoU against the loose clothed mask dips ($0.799\rightarrow0.757$) as $L_{\text{in}}$ pulls limbs inside outerwear. Bi-Laplacian transfer cuts extreme tail edge distortion by 47--60\% overall (\cfg{p99}: $6.92\rightarrow3.65\times$ unrefined; $7.54\rightarrow2.99\times$ with \cfg{C5}). Per garment (Table~\ref{tab:wild_garments}), naive \cfg{C1} causes severe skinning tears on fused pocket arms (\cfg{wild\_04} hoodie: $10.19\times$ mean \cfg{p99}, peaking at $11.47\times$ on \cfg{twist\_squat}) and flared coat hems (\cfg{wild\_01}: $9.51\times$), both cleanly resolved by \cfg{C4}--\cfg{C4\_abs} ($5.69\times$ and $6.29\times$). Because source-frame coats, cardigans, and pockets embed hands and limbs inside coarse ECON geometry, \cfg{relative} mode leaves 13.86--29.27\% residual collisions, making \cfg{C4\_absolute} the sole configuration meeting the $<1\%$ brief target (\textbf{0.02\%}, max depth \textbf{0.14\,cm}), trading 10.28\% (\cfg{wild\_01}) to 15.70\% (\cfg{wild\_03}) push-out volume expansion on fused contact regions. Together with \cfg{C4\_tuned} on CAPE, these define two clear training-free operating modes for fitted vs.\ loose garments.
+Tables~\ref{tab:wild}--\ref{tab:wild_garments} and Fig.~\ref{fig:wild} evaluate all four unseen loose-clothing photographs under realistic relative pose deltas (\cfg{stride\_walk}, \cfg{twist\_squat}, \cfg{arm\_reach}). Fit refinement cuts 2D ViTPose error by 40.3\% ($27.79\rightarrow16.60$\,px) and, evaluated independently on held-out \cfg{yolo11x-pose} (6.80\,px detector agreement), by 37.8\% ($27.04\rightarrow16.81$\,px); bare-body mask IoU dips ($0.799\rightarrow0.757$) as limbs tuck inside coats. Bi-Laplacian transfer cuts extreme tail edge distortion by 47--60\% overall (\cfg{p99}: $6.92\rightarrow3.65\times$ unrefined; $7.54\rightarrow2.99\times$ with \cfg{C5}). Per garment (Table~\ref{tab:wild_garments}), naive \cfg{C1} causes severe skinning tears on fused pocket arms (\cfg{wild\_04} hoodie: $10.19\times$ mean \cfg{p99}, peaking at $11.47\times$ on \cfg{twist\_squat}) and flared coat hems (\cfg{wild\_01}: $9.51\times$), both cleanly resolved by \cfg{C4}--\cfg{C4\_abs} ($5.69\times$ and $6.29\times$). Because source-frame coats, cardigans, and pockets embed hands and limbs inside coarse ECON geometry, \cfg{relative} mode leaves 13.86--29.27\% residual collisions, making \cfg{C4\_absolute} the sole configuration meeting the $<1\%$ brief target (\textbf{0.02\%}, max depth \textbf{0.14\,cm}), trading 10.28\% (\cfg{wild\_01}) to 15.70\% (\cfg{wild\_03}) push-out volume expansion on fused contact regions. Together with \cfg{C4\_tuned} on CAPE, these define two clear training-free operating modes for fitted vs.\ loose garments.
 
 %=====================================================================
 \section{Limitations and Outlook}
 %=====================================================================
 (i)~CAPE inputs are untextured orthographic renders rather than real photography (partially mitigated via our 4-photo wild study covering loose outerwear), and 4D-Dress could not be included within institutional licence timelines. (ii)~Collision metrics evaluate against our own posed SMPL-X body rather than a ground-truth internal body surface. (iii)~Stage-1 cloth reconstruction and alignment account for over half of global Chamfer error (4.47 vs.\ 1.87\,cm after rigid ICP), establishing a physical error floor for pure skinning methods on sliding hems and loose garments. (iv)~As shown by our diagnostic \cfg{SMPLest-X} post-hoc swap, unlocking further upstream accuracy gains requires conditioning explicit or multi-layer garment generation directly on stronger Stage-1 predictors (Track~B) plus depth-regularised refinement rather than adjusting skinning weights post-hoc under frozen cloth.
 
-\textbf{Reproducibility \& hardware compliance.} The released codebase (\href{https://github.com/amanlahoti455-del/animrig-trackc}{\texttt{\small animrig}}) includes exact YAML configs for all baselines and ablations, \cfg{splits/cape\_trackC.txt}, eight reproducible Kaggle notebooks (\cfg{01}--\cfg{06}), 18 passing unit tests, and deterministic CSV/JSON aggregation scripts (\cfg{trackC\_targets.csv}, \cfg{wild\_summary.csv}) verifying all 810 CAPE targets and 84 wild evaluations with zero NaNs or sample failures under the 16\,GB T4 memory budget.
+\textbf{Reproducibility \& hardware compliance.} The released codebase (\href{https://github.com/amanlahoti455-del/animrig-trackc}{\texttt{\small animrig}}) includes exact YAML configs for all baselines and ablations, \cfg{splits/cape\_trackC.txt}, reproducible Kaggle notebooks (\cfg{01}--\cfg{06}), 18 passing unit tests, and deterministic CSV/JSON aggregation scripts (\cfg{trackC\_targets.csv}, \cfg{wild\_summary.csv}) verifying all 810 CAPE targets and 84 wild evaluations with zero NaNs or sample failures under the 16\,GB T4 memory budget.
 
 {\small
 \begin{thebibliography}{9}\setlength{\itemsep}{0.5pt}

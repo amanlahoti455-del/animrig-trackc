@@ -50,19 +50,19 @@ From [`results/trackC_targets.md`](results/trackC_targets.md):
 
 ### 2. In-the-Wild Loose Clothing (`scripts/eval_wild.py`, 4 Pexels photos × 3 relative poses = 12 targets/config)
 
-From [`results/wild_summary.md`](results/wild_summary.md):
+From [`results/wild_summary.md`](results/wild_summary.md) and [`results/yolo_kp_summary.md`](results/yolo_kp_summary.md) (independent `yolo11x-pose` check, [`wild_renders/yolo_kp_check.png`](results/wild_renders/yolo_kp_check.png)):
 
-| Config (`n=12`) | Body Sil IoU ↑ | Kp Err (px) ↓ | Pen. (%) ↓ | Max Pen. (cm) ↓ | Stretch (%) ↓ | Edge p99 ↓ | Vol. Δ (%) ↓ |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| `C1_knn_baseline` | **0.799** | 27.79 | 12.46% | 5.97 | 3.21% | 6.92 | 5.73% |
-| `A_robust_no_refine` | **0.799** | 27.79 | 12.15% | 4.73 | **2.36%** | 3.65 | **3.83%** |
-| `C2_refined_fit` | 0.757 | **16.60** | 19.85% | 6.29 | 3.56% | 7.54 | 7.21% |
-| `C3_robust_transfer` | 0.757 | **16.60** | 19.61% | 6.42 | 3.13% | 4.86 | 5.46% |
-| `C4_full` | 0.757 | **16.60** | 18.53% | 4.37 | 3.16% | 4.33 | 5.58% |
-| `C4_absolute` | 0.757 | **16.60** | **0.02%** | **0.14** | 3.64% | 4.48 | 10.57% |
-| `C5_dqs` | 0.757 | **16.60** | 18.14% | 4.38 | 2.43% | **2.99** | 6.07% |
+| Config (`n=12`) | Body Sil IoU ↑ | ViTPose (px) ↓ | YOLO11x (px) ↓ | Pen. (%) ↓ | Max Pen. (cm) ↓ | Stretch (%) ↓ | Edge p99 ↓ | Vol. Δ (%) ↓ |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| `C1_knn_baseline` | **0.799** | 27.79 | 27.04 | 12.46% | 5.97 | 3.21% | 6.92 | 5.73% |
+| `A_robust_no_refine` | **0.799** | 27.79 | 27.04 | 12.15% | 4.73 | **2.36%** | 3.65 | **3.83%** |
+| `C2_refined_fit` | 0.757 | **16.60** | **16.81** | 19.85% | 6.29 | 3.56% | 7.54 | 7.21% |
+| `C3_robust_transfer` | 0.757 | **16.60** | **16.81** | 19.61% | 6.42 | 3.13% | 4.86 | 5.46% |
+| `C4_full` | 0.757 | **16.60** | **16.81** | 18.53% | 4.37 | 3.16% | 4.33 | 5.58% |
+| `C4_absolute` | 0.757 | **16.60** | **16.81** | **0.02%** | **0.14** | 3.64% | 4.48 | 10.57% |
+| `C5_dqs` | 0.757 | **16.60** | **16.81** | 18.14% | 4.38 | 2.43% | **2.99** | 6.07% |
 
-Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brief's `<1%` collision target on unseen loose-clothing photographs, while fit refinement reduces 2D keypoint error by **40.3%** and robust weight transfer halves tail edge tearing.
+Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brief's `<1%` collision target on unseen loose-clothing photographs, while fit refinement cuts 2D error by **40.3%** on ViTPose and **37.8%** on held-out `yolo11x-pose` (`6.80 px` detector agreement) and robust weight transfer halves tail edge tearing.
 
 ![In-the-wild loose-garment evaluation](results/figures/fig_wild.png)
 
@@ -93,7 +93,7 @@ All experiments are scripted via standalone notebooks in [`notebooks/`](notebook
 | `05a_wild_and_c4abs.ipynb` | Stage-1 ECON on 4 wild photos + full 27-seq CAPE `C4_absolute` | `wild_outputs.zip`, `c4abs_outputs.zip` |
 | `05b_c2_tuning.ipynb` | 5-seq refinement sweep + full 27-seq `C2_tuned` & `C4_tuned` | `tune5_outputs.zip`, `c2tuned_outputs.zip` |
 | `05c_wild_reeval.ipynb` | 4-photo × 3 relative-pose wild benchmark across 7 configs | `wild_reeval_outputs.zip` |
-| `05d_wave2_wild.ipynb` | Shape-locked wild (`C4_tuned` + `C4_tuned_abs`) + `YOLO-Pose` check | `wave2_outputs.zip` |
+| `05d_wave2_wild.ipynb` | Independent `yolo11x-pose` keypoint evaluation across wild configs | `wave2_outputs.zip` |
 | `06_task3_smplestx.ipynb` | Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_smplestx_full.yaml`) | `task3_A_smplestx_full_outputs.zip` |
 
 *(Kaggle code dataset note: notebooks `01`–`04` expect Kaggle dataset slug `track-c-code`, while `05a`–`06` expect `track1-c-code`; both point to this `track_c/` tree.)*
@@ -129,7 +129,7 @@ python scripts/export_glb.py --config configs/C4_absolute.yaml \
 ## Repository Layout
 
 - `animrig/` — core package (`body/`, `data/`, `fit/`, `skinning/`, `geometry/`, `eval/`, `utils/` incl. `glb.py`, `pipeline.py`)
-- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C2_tuned.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_tuned.yaml`, `C4_tuned_abs.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_smplestx_full.yaml`, `A_lhm_full.yaml`)
+- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C2_tuned.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_tuned.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_smplestx_full.yaml`, `A_lhm_full.yaml`)
 - `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `export_glb.py`, `render_motion_gif.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
 - `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
 - `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), wild garment grids (`results/wild_renders/`), continuous motion GIFs (`results/demos/`), and animated rigged `.glb` exports (`results/rigged_assets/`)
