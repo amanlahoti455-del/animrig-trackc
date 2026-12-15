@@ -51,6 +51,8 @@ def test_split_and_config(tmp_path):
     assert cfg["transfer"]["dist_thresh"] == 0.07 and cfg["data_root"] == "/data/4D-DRESS"
     c4t = load_config(os.path.join(ROOT, "configs", "C4_tuned.yaml"))
     assert c4t["name"] == "C4_tuned" and c4t["refine"]["optimise_betas"] is False and c4t["refine"]["w_inside"] == 800.0
+    c4ta = load_config(os.path.join(ROOT, "configs", "C4_tuned_abs.yaml"))
+    assert c4ta["name"] == "C4_tuned_abs" and c4ta["refine"]["optimise_betas"] is False and c4ta["penetration"]["mode"] == "absolute"
     asx = load_config(os.path.join(ROOT, "configs", "A_smplestx_full.yaml"))
     assert asx["name"] == "A_smplestx_full" and asx["baseline"]["type"] == "generic"
 

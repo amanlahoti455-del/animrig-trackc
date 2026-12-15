@@ -66,18 +66,17 @@ Only **`C4_absolute` (0.02% penetration, 0.14 cm max depth)** satisfies the brie
 
 ![In-the-wild loose-garment evaluation](results/figures/fig_wild.png)
 
-### 3. Continuous Motion Demos & Portable Rigged `.glb` Assets
+### 3. Continuous Motion Demo & Portable Rigged `.glb` Assets
 
-Continuous motion renders (`scripts/render_motion_gif.py`) and standard glTF 2.0 rigged exports (`scripts/export_glb.py`, packing the 55-joint SMPL-X hierarchy, inverse bind matrices, top-4 normalised LBS skinning weights, and embedded keyframe animations — noting standard glTF LBS drops SMPL-X pose correctives):
+Continuous motion render (`scripts/render_motion_gif.py`, `480px` per panel) and standard glTF 2.0 rigged exports (`scripts/export_glb.py`, packing the 55-joint SMPL-X hierarchy, inverse bind matrices, top-4 normalised LBS skinning weights, and embedded keyframe animations — noting standard glTF LBS drops SMPL-X pose correctives):
 
-| Continuous Motion Demo | Rigged `.glb` Asset | Highlights |
+![Wild trench-coat continuous motion C1 vs C4_absolute](results/demos/wild_02_C1_vs_C4abs.gif)
+
+| Sample & Trajectory | Rigged `.glb` Asset | Highlights |
 |---|---|---|
-| `wild_04_beige_hoodie` cyclic walk/squat/reach (`20` frames) | [`wild_04_C4_absolute_rigged.glb`](results/rigged_assets/wild_04_C4_absolute_rigged.glb) (`99.56%` top-4 weights) | Eliminates `C1` fused-pocket skinning spikes across every pose while holding `0.00%` cloth–body penetration |
-| `03383_shortlong_ATUsquat` real CAPE mocap (`12` frames) | [`cape_03383_squat_C4_absolute_rigged.glb`](results/rigged_assets/cape_03383_squat_C4_absolute_rigged.glb) (`99.77%` top-4 weights) | Tracks the ground-truth deep squat motion with `0.00%–0.01%` penetration vs `4.04%–4.28%` on `C1` |
-
-![Wild hoodie continuous motion C1 vs C4_absolute](results/demos/wild_04_C1_vs_C4abs.gif)
-
-![CAPE squat continuous mocap C1 vs C4_absolute](results/demos/cape_03383_squat_C1_vs_C4abs.gif)
+| `wild_02_trench_flare` cyclic walk/squat/reach (`20` frames) | [`wild_02_C4_absolute_rigged.glb`](results/rigged_assets/wild_02_C4_absolute_rigged.glb) (`99.76%` top-4 weights) | Eliminates `C1` hip/coat spikes and drops collisions from `14.38%–14.60%` to **`0.00%`** (`0.74%–2.63%` stretch) |
+| `wild_04_beige_hoodie` cyclic walk/squat/reach (`20` frames) | [`wild_04_C4_absolute_rigged.glb`](results/rigged_assets/wild_04_C4_absolute_rigged.glb) (`99.56%` top-4 weights) | Exports full pocket-hoodie rigged character with `55` SMPL-X joints |
+| `03383_shortlong_ATUsquat` real CAPE mocap (`12` frames) | [`cape_03383_squat_C4_absolute_rigged.glb`](results/rigged_assets/cape_03383_squat_C4_absolute_rigged.glb) (`99.77%` top-4 weights) | Real CAPE deep-squat mocap (`0.00%–0.01%` pen vs `4.04%–4.28%` on `C1`) |
 
 ---
 
@@ -94,6 +93,7 @@ All experiments are scripted via standalone notebooks in [`notebooks/`](notebook
 | `05a_wild_and_c4abs.ipynb` | Stage-1 ECON on 4 wild photos + full 27-seq CAPE `C4_absolute` | `wild_outputs.zip`, `c4abs_outputs.zip` |
 | `05b_c2_tuning.ipynb` | 5-seq refinement sweep + full 27-seq `C2_tuned` & `C4_tuned` | `tune5_outputs.zip`, `c2tuned_outputs.zip` |
 | `05c_wild_reeval.ipynb` | 4-photo × 3 relative-pose wild benchmark across 7 configs | `wild_reeval_outputs.zip` |
+| `05d_wave2_wild.ipynb` | Shape-locked wild (`C4_tuned` + `C4_tuned_abs`) + `YOLO-Pose` check | `wave2_outputs.zip` |
 | `06_task3_smplestx.ipynb` | Stage-1 `SMPLest-X-H` + full 27-seq `A_smplestx_full` (`configs/A_smplestx_full.yaml`) | `task3_A_smplestx_full_outputs.zip` |
 
 *(Kaggle code dataset note: notebooks `01`–`04` expect Kaggle dataset slug `track-c-code`, while `05a`–`06` expect `track1-c-code`; both point to this `track_c/` tree.)*
@@ -129,7 +129,7 @@ python scripts/export_glb.py --config configs/C4_absolute.yaml \
 ## Repository Layout
 
 - `animrig/` — core package (`body/`, `data/`, `fit/`, `skinning/`, `geometry/`, `eval/`, `utils/` incl. `glb.py`, `pipeline.py`)
-- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C2_tuned.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_tuned.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_smplestx_full.yaml`, `A_lhm_full.yaml`)
+- `configs/` — YAML configs (`default.yaml`, `C1_knn_baseline.yaml`, `A_robust_no_refine.yaml`, `C2_refined_fit.yaml`, `C2_tuned.yaml`, `C3_robust_transfer.yaml`, `C4_full.yaml`, `C4_tuned.yaml`, `C4_tuned_abs.yaml`, `C4_absolute.yaml`, `C5_dqs.yaml`, `A_smplestx_full.yaml`, `A_lhm_full.yaml`)
 - `scripts/` — CLI entry points (`run_benchmark.py`, `eval_wild.py`, `export_glb.py`, `render_motion_gif.py`, `aggregate.py`, `animate.py`, `convert_lhm_params.py`, `make_split_cape.py`, `prepare_inputs_cape.py`, `detect_keypoints.py`, plus 4D-Dress helpers)
 - `splits/` — committed CAPE 27-sequence split (`cape_trackC.txt`)
 - `results/` — aggregated CSV & Markdown tables (`stage1_source.*`, `trackC_targets.*`, `wild_summary.*`, `wild_per_pose.*`), `paired_tests.json`, report PNGs (`results/figures/`), CAPE qualitative renders (`results/qualitative_cape/`), wild garment grids (`results/wild_renders/`), continuous motion GIFs (`results/demos/`), and animated rigged `.glb` exports (`results/rigged_assets/`)
